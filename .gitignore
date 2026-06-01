@@ -1,24 +1,40 @@
-# v0 sandbox internal files
-__v0_runtime_loader.js
-__v0_devtools.tsx
-__v0_jsx-dev-runtime.ts
-.snowflake/
-.v0-trash/
-.vercel/
+# env
+.env.local
+.env.*.local
 
-# Environment variables
-.env*.local
+# logs
+*.log
+logs/
+data/generated-media/
 
-# Common ignores
-node_modules
-dist
-.next/
+# local tool bundles
+.tools/
+
+# Java
+target/
+*.class
+
+# Node
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+admin-frontend/vite.config.js
+admin-frontend/vite.config.d.ts
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
 .DS_Store
+Thumbs.db
 
-# Local agent / verification artifacts
-.claude/
-*-check*.png
-*final*.png
-tmp-*.png
-official-*.png
-pollo-reference-*.png
+#项目规划
+项目规划/

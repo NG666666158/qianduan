@@ -1,0 +1,3163 @@
+openapi: 3.0.3
+info:
+  title: AI 工具市场 V1 API
+  version: 0.3.0
+  description: |
+    AI 工具市场 V1 接口契约，用于用户端、管理端、Worker 和自动化测试联调?
+
+    本文件按 `项目规划/V1-7天交付给组员弢发包` 中的 V1 范围整理?
+    - 覆盖健康棢查登录鉴权工具市场任务算力管理端?Worker 内部回写主链路?
+    - V1 不声明订单套餐支付审批多模开?API 等未纳入本周验收的能力?
+    - 自动化测试可读取根节?`x-test-scenarios` 执行 P0 场景?
+  contact:
+    name: AI miniLab
+
+servers:
+  - url: http://localhost:8080
+    description: Docker Compose 本地后端
+
+tags:
+  - name: Health
+    description: 服务与依赖健康检?
+  - name: UserAuth
+    description: 用户认证
+  - name: AdminAuth
+    description: 管理员认?
+  - name: Marketplace
+    description: 用户端工具市?
+  - name: Tasks
+    description: 用户?AI 任务
+  - name: Credits
+    description: 用户端算力账?
+  - name: AdminTools
+    description: 管理端工具配?
+  - name: AdminTasks
+    description: 管理端任务追?
+  - name: AdminUsers
+    description: 管理端用户与算力
+  - name: AdminBilling
+    description: Admin billing logs and model costs
+  - name: AdminModelConfig
+    description: Admin model API configuration
+  - name: InternalWorker
+    description: Worker 内部接口
+  - name: AgentChat
+    description: 用户端 Agent 会话与运行（重新生成、编辑后生成）
+
+x-test-data:
+  users:
+    normal:
+      account: user1
+      password: "123456"
+      expectedUserType: USER
+    disabled:
+      account: disabled_user
+      password: "123456"
+      expectedErrorCode: FORBIDDEN
+    admin:
+      account: admin
+      password: "123456"
+      expectedUserType: ADMIN
+  tools:
+    primary:
+      toolCode: xiaohongshu_copywriting
+      expectedStatus: ONLINE
+      requiredParams:
+        productName: 五一护理套餐
+        targetCustomer: 年轻女?
+        style: 种草
+  credits:
+    defaultUserBalance: 100
+    minimumDemoBalance: 50
+
+x-test-scenarios:
+  - id: HEALTH-001
+    name: Docker 环境依赖健康棢?
+    priority: P0
+    steps:
+      - operationId: health
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+            data.mysql: ok
+            data.redis: ok
+      - operationId: userPing
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+      - operationId: adminPing
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+
+  - id: AUTH-USER-HAPPY
+    name: 用户登录并读取当前用?
+    priority: P0
+    steps:
+      - operationId: loginUser
+        save:
+          userToken: $.data.accessToken
+          userId: $.data.user.id
+        request:
+          account: user1
+          password: "123456"
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+            data.user.userType: USER
+      - operationId: getCurrentUser
+        auth: userToken
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+            data.userType: USER
+
+  - id: AUTH-ERRORS
+    name: 认证失败和权限边?
+    priority: P0
+    steps:
+      - operationId: loginUser
+        request:
+          account: user1
+          password: wrong-password
+        expect:
+          status: 400
+          body:
+            code: PARAM_ERROR
+      - operationId: loginUser
+        request:
+          account: disabled_user
+          password: "123456"
+        expect:
+          status: 400
+          body:
+            code: FORBIDDEN
+      - operationId: getCurrentUser
+        expect:
+          status: 401
+          body:
+            code: UNAUTHORIZED
+      - operationId: listAdminUsers
+        auth: userToken
+        expect:
+          status: 403
+          body:
+            code: FORBIDDEN
+
+  - id: AUTH-ADMIN-HAPPY
+    name: 管理员登录并读取当前管理?
+    priority: P0
+    steps:
+      - operationId: loginAdmin
+        save:
+          adminToken: $.data.accessToken
+          adminId: $.data.user.id
+        request:
+          account: admin
+          password: "123456"
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+            data.user.userType: ADMIN
+      - operationId: getCurrentAdmin
+        auth: adminToken
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+            data.userType: ADMIN
+
+  - id: TOOL-USER-VISIBLE
+    name: 用户端能看到已上线工具并读取动表?
+    priority: P0
+    steps:
+      - operationId: listToolCategories
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+      - operationId: listUserTools
+        request:
+          pageNo: 1
+          pageSize: 20
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+            data.total: ">=1"
+      - operationId: getUserToolDetail
+        path:
+          toolCode: xiaohongshu_copywriting
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+            data.toolCode: xiaohongshu_copywriting
+            data.fields: "non-empty"
+
+  - id: TASK-WORKER-SUCCESS
+    name: 创建任务、Worker 成功回写、算力扣?
+    priority: P0
+    dependsOn: [AUTH-USER-HAPPY]
+    steps:
+      - operationId: getCreditAccount
+        auth: userToken
+        save:
+          balanceBefore: $.data.balance
+          frozenBefore: $.data.frozen
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+      - operationId: createTask
+        auth: userToken
+        save:
+          taskId: $.data.taskId
+          taskNo: $.data.taskNo
+        request:
+          toolCode: xiaohongshu_copywriting
+          params:
+            productName: 五一护理套餐
+            targetCustomer: 年轻女?
+            style: 种草
+          clientRequestId: auto-task-success-001
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+            data.status: QUEUED
+      - operationId: getTaskStatus
+        auth: userToken
+        path:
+          taskId: "{{taskId}}"
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+            data.status: QUEUED
+      - operationId: getTaskExecutionContext
+        path:
+          taskId: "{{taskId}}"
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+            data.toolCode: xiaohongshu_copywriting
+      - operationId: markTaskProcessing
+        path:
+          taskId: "{{taskId}}"
+        request:
+          progressMessage: AI 正在生成内容
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+      - operationId: markTaskSuccess
+        path:
+          taskId: "{{taskId}}"
+        request:
+          resourceType: MARKDOWN
+          contentText: "# Generated result\n\nThis is acceptance test content."
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+      - operationId: getTaskDetail
+        auth: userToken
+        path:
+          taskId: "{{taskId}}"
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+            data.status: SUCCESS
+            data.result.resourceType: MARKDOWN
+      - operationId: getCreditLogs
+        auth: userToken
+        request:
+          pageNo: 1
+          pageSize: 20
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+
+  - id: TASK-WORKER-FAILED
+    name: Worker 失败回写后任务失败并释放算力
+    priority: P0
+    dependsOn: [AUTH-USER-HAPPY]
+    steps:
+      - operationId: createTask
+        auth: userToken
+        save:
+          failedTaskId: $.data.taskId
+        request:
+          toolCode: xiaohongshu_copywriting
+          params:
+            productName: 异常流程测试产品
+            targetCustomer: 年轻女?
+            style: 专业
+          clientRequestId: auto-task-failed-001
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+            data.status: QUEUED
+      - operationId: markTaskProcessing
+        path:
+          taskId: "{{failedTaskId}}"
+        request:
+          progressMessage: AI 正在生成内容
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+      - operationId: markTaskFailed
+        path:
+          taskId: "{{failedTaskId}}"
+        request:
+          errorCode: MODEL_CALL_FAILED
+          errorMessage: 模型调用失败
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+      - operationId: getTaskDetail
+        auth: userToken
+        path:
+          taskId: "{{failedTaskId}}"
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+            data.status: FAILED
+            data.errorCode: MODEL_CALL_FAILED
+
+  - id: CREDIT-ADMIN-MANUAL-ADD
+    name: 管理员手动加算力后用户账户和流水可查?
+    priority: P0
+    dependsOn: [AUTH-USER-HAPPY, AUTH-ADMIN-HAPPY]
+    steps:
+      - operationId: manualAddCredits
+        auth: adminToken
+        path:
+          userId: "{{userId}}"
+        request:
+          amount: 50
+          reason: 自动化测试补充算?
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+      - operationId: getCreditAccount
+        auth: userToken
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+            data.available: ">=50"
+      - operationId: getCreditLogs
+        auth: userToken
+        request:
+          pageNo: 1
+          pageSize: 20
+        expect:
+          status: 200
+          body:
+            code: SUCCESS
+
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      summary: 服务健康棢?
+      operationId: health
+      responses:
+        "200":
+          description: MySQL ?Redis 均可?
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthApiResponse"
+
+  /api/v1/ping:
+    get:
+      tags: [Health]
+      summary: 用户端接口连通测?
+      operationId: userPing
+      responses:
+        "200":
+          description: pong
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PingApiResponse"
+
+  /api/admin/v1/ping:
+    get:
+      tags: [Health]
+      summary: 管理端接口连通测?
+      operationId: adminPing
+      responses:
+        "200":
+          description: pong
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PingApiResponse"
+
+  /api/v1/auth/register:
+    post:
+      tags: [UserAuth]
+      summary: 用户账号密码注册
+      operationId: registerUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+            examples:
+              normal:
+                value:
+                  username: auto_user_001
+                  password: "123456"
+                  nickname: 自动化测试用?
+      responses:
+        "200":
+          description: 注册成功并返回登录?
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginApiResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/auth/login:
+    post:
+      tags: [UserAuth]
+      summary: 用户账号密码登录
+      operationId: loginUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            examples:
+              user1:
+                value:
+                  account: user1
+                  password: "123456"
+              wrongPassword:
+                value:
+                  account: user1
+                  password: wrong-password
+      responses:
+        "200":
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginApiResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/auth/sms-code:
+    post:
+      tags: [UserAuth]
+      summary: 发短信验证码
+      operationId: sendSmsCode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SmsCodeRequest"
+      responses:
+        "200":
+          description: 验证码已发或进入冷却
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyApiResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/auth/sms-register:
+    post:
+      tags: [UserAuth]
+      summary: 手机号验证码注册
+      operationId: smsRegister
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SmsAuthRequest"
+      responses:
+        "200":
+          description: 注册成功并返回登录?
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginApiResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/auth/sms-login:
+    post:
+      tags: [UserAuth]
+      summary: 手机号验证码登录
+      operationId: smsLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SmsAuthRequest"
+      responses:
+        "200":
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginApiResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/auth/logout:
+    post:
+      tags: [UserAuth]
+      summary: 用户逢出登?
+      operationId: logoutUser
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 逢出成?
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyApiResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/users/me:
+    get:
+      tags: [UserAuth]
+      summary: 获取当前用户信息
+      operationId: getCurrentUser
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 当前用户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfileApiResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+    patch:
+      tags: [UserAuth]
+      summary: Update current user profile
+      operationId: updateCurrentUserProfile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserProfileRequest"
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfileApiResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/users/me/avatar:
+    post:
+      tags: [UserAuth]
+      summary: Upload current user avatar
+      operationId: uploadCurrentUserAvatar
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Uploaded avatar
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserAvatarUploadApiResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/admin/v1/auth/login:
+    post:
+      tags: [AdminAuth]
+      summary: 管理员登?
+      operationId: loginAdmin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            examples:
+              admin:
+                value:
+                  account: admin
+                  password: "123456"
+      responses:
+        "200":
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginApiResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/admin/v1/auth/me:
+    get:
+      tags: [AdminAuth]
+      summary: 获取当前管理员信?
+      operationId: getCurrentAdmin
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 当前管理?
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfileApiResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/admin/v1/auth/logout:
+    post:
+      tags: [AdminAuth]
+      summary: 管理员出登?
+      operationId: logoutAdmin
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 逢出成?
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyApiResponse"
+
+  /api/v1/tool-categories:
+    get:
+      tags: [Marketplace]
+      summary: 获取已启用工具分?
+      operationId: listToolCategories
+      responses:
+        "200":
+          description: 分类列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolCategoryListApiResponse"
+
+  /api/v1/tools:
+    get:
+      tags: [Marketplace]
+      summary: 获取用户端已上线工具列表
+      operationId: listUserTools
+      parameters:
+        - $ref: "#/components/parameters/Keyword"
+        - $ref: "#/components/parameters/CategoryId"
+        - $ref: "#/components/parameters/PageNo"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 工具分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolPageApiResponse"
+
+  /api/v1/tools/search:
+    get:
+      tags: [Marketplace]
+      summary: 搜索用户端已上线工具
+      operationId: searchUserTools
+      parameters:
+        - $ref: "#/components/parameters/KeywordRequired"
+        - $ref: "#/components/parameters/PageNo"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 工具分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolPageApiResponse"
+
+  /api/v1/tools/{toolCode}:
+    get:
+      tags: [Marketplace]
+      summary: 获取工具详情和动态表单字?
+      operationId: getUserToolDetail
+      parameters:
+        - $ref: "#/components/parameters/ToolCode"
+      responses:
+        "200":
+          description: 工具详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolDetailApiResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/tasks:
+    post:
+      tags: [Tasks]
+      summary: 创建 AI 任务
+      operationId: createTask
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTaskRequest"
+            examples:
+              xiaohongshu:
+                value:
+                  toolCode: xiaohongshu_copywriting
+                  params:
+                    productName: 五一护理套餐
+                    targetCustomer: 年轻女?
+                    style: 种草
+                  clientRequestId: auto-task-001
+      responses:
+        "200":
+          description: 任务已创建并入队
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskStatusApiResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    get:
+      tags: [Tasks]
+      summary: 获取当前用户任务列表
+      operationId: listUserTasks
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PageNo"
+        - $ref: "#/components/parameters/PageSize"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/TaskStatus"
+      responses:
+        "200":
+          description: 任务分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskPageApiResponse"
+
+  /api/v1/tasks/{taskId}:
+    get:
+      tags: [Tasks]
+      summary: 获取任务详情和结?
+      operationId: getTaskDetail
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: 任务详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDetailApiResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/tasks/{taskId}/status:
+    get:
+      tags: [Tasks]
+      summary: 获取任务状?
+      operationId: getTaskStatus
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: 任务状?
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskStatusApiResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/tasks/{taskId}/cancel:
+    post:
+      tags: [Tasks]
+      summary: 取消任务
+      operationId: cancelTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: 取消后的任务状?
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskStatusApiResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/tasks/{taskId}/regenerate:
+    post:
+      tags: [Tasks]
+      summary: 重新生成任务
+      operationId: regenerateTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: 新任务状?
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskStatusApiResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/agent/runs/{runId}/regenerate:
+    post:
+      tags: [AgentChat]
+      summary: 对已完成运行重新生成（复用原 USER 消息）
+      operationId: regenerateAgentRun
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegenerateAgentRunRequest"
+      responses:
+        "200":
+          description: 新运行已创建，返回 messageId（USER）与 runId
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateAgentMessageApiResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/agent/sessions/{sessionId}/messages/{messageId}/edit-regenerate:
+    post:
+      tags: [AgentChat]
+      summary: 编辑用户消息后重新生成（截断该消息之后的分支）
+      operationId: editRegenerateAgentMessage
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditRegenerateAgentMessageRequest"
+      responses:
+        "200":
+          description: 新运行已创建
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateAgentMessageApiResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/credits/account:
+    get:
+      tags: [Credits]
+      summary: 获取当前用户算力账户
+      operationId: getCreditAccount
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 算力账户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditAccountApiResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/credits/logs:
+    get:
+      tags: [Credits]
+      summary: 获取当前用户算力流水
+      operationId: getCreditLogs
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PageNo"
+        - $ref: "#/components/parameters/PageSize"
+        - name: logType
+          in: query
+          schema:
+            $ref: "#/components/schemas/CreditLogType"
+      responses:
+        "200":
+          description: 算力流水分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLogPageApiResponse"
+
+  /api/admin/v1/tools:
+    get:
+      tags: [AdminTools]
+      summary: 管理端工具列?
+      operationId: listAdminTools
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Keyword"
+        - $ref: "#/components/parameters/CategoryId"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ToolStatus"
+        - $ref: "#/components/parameters/PageNo"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 工具分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolPageApiResponse"
+    post:
+      tags: [AdminTools]
+      summary: 创建工具草60
+      operationId: createAdminTool
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertToolRequest"
+      responses:
+        "200":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolSummaryApiResponse"
+
+  /api/admin/v1/tools/{toolId}:
+    get:
+      tags: [AdminTools]
+      summary: 管理端工具详?
+      operationId: getAdminToolDetail
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ToolId"
+      responses:
+        "200":
+          description: 工具详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolDetailApiResponse"
+    put:
+      tags: [AdminTools]
+      summary: 更新工具
+      operationId: updateAdminTool
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ToolId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertToolRequest"
+      responses:
+        "200":
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolSummaryApiResponse"
+
+  /api/admin/v1/tools/{toolId}/fields:
+    get:
+      tags: [AdminTools]
+      summary: 管理端获取工具字段配?
+      operationId: getAdminToolFields
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ToolId"
+      responses:
+        "200":
+          description: 字段配置
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolFieldListApiResponse"
+    put:
+      tags: [AdminTools]
+      summary: 管理端保存工具字段配?
+      operationId: updateAdminToolFields
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ToolId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateToolFieldsRequest"
+      responses:
+        "200":
+          description: 字段配置
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolFieldListApiResponse"
+
+  /api/admin/v1/tools/{toolId}/publish:
+    post:
+      tags: [AdminTools]
+      summary: 发布工具
+      operationId: publishAdminTool
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ToolId"
+      responses:
+        "200":
+          description: 发布成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolSummaryApiResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/admin/v1/tools/{toolId}/offline:
+    post:
+      tags: [AdminTools]
+      summary: 下架工具
+      operationId: offlineAdminTool
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ToolId"
+      responses:
+        "200":
+          description: 下架成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolSummaryApiResponse"
+
+  /api/admin/v1/tools/{toolId}/field-schemas:
+    get:
+      tags: [AdminTools]
+      summary: List field schema versions for a tool
+      operationId: listAdminToolFieldSchemas
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ToolId"
+      responses:
+        "200":
+          description: Field schema versions
+    post:
+      tags: [AdminTools]
+      summary: Upsert active field schema for a tool
+      operationId: upsertAdminToolFieldSchema
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ToolId"
+      responses:
+        "200":
+          description: Field schema saved
+
+  /api/admin/v1/tools/{toolId}/apply-template:
+    post:
+      tags: [AdminTools]
+      summary: Apply a reusable tool template blueprint to a tool instance
+      operationId: applyAdminToolTemplate
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ToolId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplyToolTemplateRequest"
+      responses:
+        "200":
+          description: Template applied
+
+  /api/admin/v1/tool-templates:
+    get:
+      tags: [AdminTools]
+      summary: List reusable tool templates
+      operationId: listAdminToolTemplates
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Tool template list
+    post:
+      tags: [AdminTools]
+      summary: Create a custom tool template
+      operationId: createAdminToolTemplate
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Template created
+
+  /api/admin/v1/tool-templates/{templateCode}:
+    get:
+      tags: [AdminTools]
+      summary: Get tool template detail by code
+      operationId: getAdminToolTemplate
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: templateCode
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Tool template detail
+
+  /api/admin/v1/field-schemas/{schemaId}/publish:
+    post:
+      tags: [AdminTools]
+      summary: Publish a field schema version
+      operationId: publishAdminFieldSchema
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: schemaId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Field schema published
+
+  /api/admin/v1/tasks:
+    get:
+      tags: [AdminTasks]
+      summary: 管理端任务列?
+      operationId: listAdminTasks
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/TaskStatus"
+        - $ref: "#/components/parameters/PageNo"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 任务分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskPageApiResponse"
+
+  /api/admin/v1/tasks/{taskId}:
+    get:
+      tags: [AdminTasks]
+      summary: 管理端任务详?
+      operationId: getAdminTaskDetail
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: 任务详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDetailApiResponse"
+
+  /api/admin/v1/tasks/{taskId}/retry:
+    post:
+      tags: [AdminTasks]
+      summary: 管理端重试任?
+      operationId: retryAdminTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: 任务状?
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskStatusApiResponse"
+
+  /api/admin/v1/tasks/{taskId}/cancel:
+    post:
+      tags: [AdminTasks]
+      summary: 管理端取消任?
+      operationId: cancelAdminTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: 任务状?
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskStatusApiResponse"
+
+  /api/admin/v1/users:
+    get:
+      tags: [AdminUsers]
+      summary: 管理端用户列?
+      operationId: listAdminUsers
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Keyword"
+        - $ref: "#/components/parameters/PageNo"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 用户分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserPageApiResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/admin/v1/users/{userId}:
+    get:
+      tags: [AdminUsers]
+      summary: 管理端用户详?
+      operationId: getAdminUserDetail
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: 用户详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserApiResponse"
+
+  /api/admin/v1/users/{userId}/status:
+    patch:
+      tags: [AdminUsers]
+      summary: 管理员启用或禁用用户
+      operationId: updateAdminUserStatus
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserStatusRequest"
+            examples:
+              disable:
+                value:
+                  status: DISABLED
+      responses:
+        "200":
+          description: 更新后的用户信息
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserApiResponse"
+
+  /api/admin/v1/users/{userId}/credits/account:
+    get:
+      tags: [AdminUsers]
+      summary: 管理端查看用户算力账?
+      operationId: getAdminUserCreditAccount
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: 算力账户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditAccountApiResponse"
+
+  /api/admin/v1/users/{userId}/credits/logs:
+    get:
+      tags: [AdminUsers]
+      summary: 管理端查看用户算力流?
+      operationId: getAdminUserCreditLogs
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/PageNo"
+        - $ref: "#/components/parameters/PageSize"
+        - name: logType
+          in: query
+          schema:
+            $ref: "#/components/schemas/CreditLogType"
+      responses:
+        "200":
+          description: 算力流水
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLogPageApiResponse"
+
+  /api/admin/v1/users/{userId}/credits/manual-add:
+    post:
+      tags: [AdminUsers]
+      summary: 管理员手动增加算?
+      operationId: manualAddCredits
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManualCreditRequest"
+            examples:
+              add:
+                value:
+                  amount: 50
+                  reason: 自动化测试补充算?
+      responses:
+        "200":
+          description: 增加后的账户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditAccountApiResponse"
+
+  /api/admin/v1/users/{userId}/credits/manual-deduct:
+    post:
+      tags: [AdminUsers]
+      summary: 管理员手动扣减算?
+      operationId: manualDeductCredits
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManualCreditRequest"
+      responses:
+        "200":
+          description: 扣减后的账户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditAccountApiResponse"
+
+  /api/admin/v1/billing/overview:
+    get:
+      tags: [AdminBilling]
+      summary: Get today billing overview
+      operationId: getBillingOverview
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Billing overview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BillingOverviewApiResponse"
+
+  /api/admin/v1/billing/usage-logs:
+    get:
+      tags: [AdminBilling]
+      summary: List billing usage logs
+      operationId: listBillingUsageLogs
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PageNo"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Billing usage log page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BillingUsageLogPageApiResponse"
+
+  /api/admin/v1/model-providers:
+    get:
+      tags: [AdminModelConfig]
+      summary: List registered model provider protocols
+      operationId: listModelProviders
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: capability
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Filter providers that declare this execution capability (e.g. IMAGE_GENERATION).
+      responses:
+        "200":
+          description: Provider descriptors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelProviderListApiResponse"
+
+  /api/admin/v1/model-providers/{code}:
+    get:
+      tags: [AdminModelConfig]
+      summary: Get model provider descriptor by code
+      operationId: getModelProvider
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Provider descriptor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelProviderApiResponse"
+
+  /api/admin/v1/agent/model-config:
+    get:
+      tags: [AdminModelConfig]
+      summary: Get default model API config
+      operationId: getAgentModelConfig
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Model config
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentModelConfigApiResponse"
+    put:
+      tags: [AdminModelConfig]
+      summary: Save default model API config
+      operationId: saveAgentModelConfig
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentModelConfigRequest"
+      responses:
+        "200":
+          description: Saved model config
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentModelConfigApiResponse"
+    post:
+      tags: [AdminModelConfig]
+      summary: Create model API config
+      operationId: createAgentModelConfig
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentModelConfigRequest"
+      responses:
+        "200":
+          description: Created model config
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentModelConfigApiResponse"
+
+  /api/admin/v1/agent/model-config/list:
+    get:
+      tags: [AdminModelConfig]
+      summary: List model API configs
+      operationId: listAgentModelConfigs
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Model config list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentModelConfigListApiResponse"
+
+  /api/admin/v1/agent/model-config/{id}:
+    put:
+      tags: [AdminModelConfig]
+      summary: Update model API config
+      operationId: updateAgentModelConfig
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentModelConfigRequest"
+      responses:
+        "200":
+          description: Updated model config
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentModelConfigApiResponse"
+    delete:
+      tags: [AdminModelConfig]
+      summary: Delete model API config
+      operationId: deleteAgentModelConfig
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+
+  /api/admin/v1/agent/model-config/{id}/default:
+    post:
+      tags: [AdminModelConfig]
+      summary: Set default model API config
+      operationId: setDefaultAgentModelConfig
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Default model config
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentModelConfigApiResponse"
+
+  /api/admin/v1/agent/model-config/test:
+    post:
+      tags: [AdminModelConfig]
+      summary: Test model API connectivity
+      operationId: testAgentModelConfig
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentModelConfigRequest"
+      responses:
+        "200":
+          description: Connectivity test result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentModelConfigTestApiResponse"
+
+  /api/internal/v1/tasks/{taskId}/execution-context:
+    get:
+      tags: [InternalWorker]
+      summary: Worker 获取任务执行上下?
+      operationId: getTaskExecutionContext
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: 任务执行上下?
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskExecutionContextApiResponse"
+
+  /api/internal/v1/tasks/{taskId}/processing:
+    post:
+      tags: [InternalWorker]
+      summary: Worker 标记任务处理?
+      operationId: markTaskProcessing
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProcessingRequest"
+      responses:
+        "200":
+          description: 标记成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskStatusApiResponse"
+
+  /api/internal/v1/tasks/{taskId}/success:
+    post:
+      tags: [InternalWorker]
+      summary: Worker 回写成功结果
+      operationId: markTaskSuccess
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskSuccessRequest"
+      responses:
+        "200":
+          description: 回写成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskStatusApiResponse"
+
+  /api/internal/v1/tasks/{taskId}/failed:
+    post:
+      tags: [InternalWorker]
+      summary: Worker 回写失败
+      operationId: markTaskFailed
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskFailedRequest"
+      responses:
+        "200":
+          description: 回写成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskStatusApiResponse"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    internalApiToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Signature
+
+  parameters:
+    PageNo:
+      name: pageNo
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Keyword:
+      name: keyword
+      in: query
+      schema:
+        type: string
+    KeywordRequired:
+      name: keyword
+      in: query
+      required: true
+      schema:
+        type: string
+    CategoryId:
+      name: categoryId
+      in: query
+      schema:
+        type: integer
+        format: int64
+    ToolCode:
+      name: toolCode
+      in: path
+      required: true
+      schema:
+        type: string
+        example: xiaohongshu_copywriting
+    ToolId:
+      name: toolId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+
+  responses:
+    BadRequest:
+      description: 参数错误或业务规则不允许
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorApiResponse"
+    Unauthorized:
+      description: 未登录或 Token 失效
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorApiResponse"
+    Forbidden:
+      description: 无权?
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorApiResponse"
+    NotFound:
+      description: 资源不存?
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorApiResponse"
+
+  schemas:
+    ErrorCode:
+      type: string
+      enum:
+        - SUCCESS
+        - PARAM_ERROR
+        - UNAUTHORIZED
+        - FORBIDDEN
+        - ADMIN_UNAUTHORIZED
+        - ADMIN_FORBIDDEN
+        - TOOL_NOT_FOUND
+        - TOOL_OFFLINE
+        - CREDIT_NOT_ENOUGH
+        - TASK_NOT_FOUND
+        - TASK_STATUS_INVALID
+        - MODEL_CALL_FAILED
+        - SYSTEM_ERROR
+
+    ApiResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+          example: ok
+        traceId:
+          type: string
+          nullable: true
+          description: 当前实现使用 traceId；旧规划中的 requestId 视为同类追踪字段?
+
+    PageBase:
+      type: object
+      properties:
+        total:
+          type: integer
+          format: int64
+        pageNo:
+          type: integer
+        pageSize:
+          type: integer
+        hasNext:
+          type: boolean
+
+    ErrorApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              type: object
+              nullable: true
+              example: null
+
+    EmptyApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              type: object
+              nullable: true
+              example: null
+
+    PingApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/PingStatus"
+
+    HealthApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/HealthStatus"
+
+    HealthStatus:
+      type: object
+      properties:
+        service:
+          type: string
+          example: backend
+        mysql:
+          type: string
+          example: ok
+        redis:
+          type: string
+          example: ok
+
+    PingStatus:
+      type: object
+      required: [scope, status]
+      properties:
+        scope:
+          type: string
+          enum: [user, admin]
+          example: user
+        status:
+          type: string
+          enum: [ok]
+          example: ok
+
+    RegisterRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          example: auto_user_001
+        password:
+          type: string
+          format: password
+          example: "123456"
+        nickname:
+          type: string
+          example: 自动化测试用?
+        phone:
+          type: string
+          example: "13376644413"
+        email:
+          type: string
+          example: user@example.com
+
+    LoginRequest:
+      type: object
+      required: [account, password]
+      properties:
+        account:
+          type: string
+          example: user1
+        password:
+          type: string
+          format: password
+          example: "123456"
+
+    SmsCodeRequest:
+      type: object
+      required: [phone]
+      properties:
+        phone:
+          type: string
+          example: "13376644413"
+        scene:
+          type: string
+          enum: [REGISTER, LOGIN]
+          default: REGISTER
+
+    SmsAuthRequest:
+      type: object
+      required: [phone, code]
+      properties:
+        phone:
+          type: string
+          example: "13376644413"
+        code:
+          type: string
+          example: "123456"
+        nickname:
+          type: string
+          example: 手机用户
+
+    LoginApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/LoginResult"
+
+    LoginResult:
+      type: object
+      required: [accessToken, user]
+      properties:
+        accessToken:
+          type: string
+          example: eyJhbGciOiJIUzI1NiJ9...
+        user:
+          $ref: "#/components/schemas/UserProfile"
+
+    UserProfileApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/UserProfile"
+
+    UserProfile:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 2
+        username:
+          type: string
+          nullable: true
+          example: user1
+        nickname:
+          type: string
+          nullable: true
+          example: User One
+        avatarUrl:
+          type: string
+          nullable: true
+          example: /generated/avatars/2/avatar.png
+        userType:
+          type: string
+          enum: [USER, ADMIN]
+          example: USER
+        status:
+          type: string
+          enum: [ACTIVE, DISABLED]
+          example: ACTIVE
+        phone:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+
+    UpdateUserProfileRequest:
+      type: object
+      properties:
+        nickname:
+          type: string
+          nullable: true
+          maxLength: 40
+        avatarUrl:
+          type: string
+          nullable: true
+
+    UserAvatarUploadApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/UserAvatarUploadResult"
+
+    UserAvatarUploadResult:
+      type: object
+      properties:
+        avatarUrl:
+          type: string
+          example: /generated/avatars/2/avatar.png
+        user:
+          $ref: "#/components/schemas/UserProfile"
+
+    ToolStatus:
+      type: string
+      enum: [DRAFT, ONLINE, OFFLINE]
+
+    ToolCategoryListApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: "#/components/schemas/ToolCategory"
+
+    ToolCategory:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        categoryCode:
+          type: string
+          example: copywriting
+        categoryName:
+          type: string
+          example: Copywriting
+        sortOrder:
+          type: integer
+        status:
+          type: string
+          example: ACTIVE
+
+    ToolPageApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/ToolPage"
+
+    ToolPage:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/ToolSummary"
+        total:
+          type: integer
+          format: int64
+        pageNo:
+          type: integer
+        pageSize:
+          type: integer
+        hasNext:
+          type: boolean
+
+    ToolSummaryApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/ToolSummary"
+
+    ToolSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        toolCode:
+          type: string
+          example: xiaohongshu_copywriting
+        toolName:
+          type: string
+          example: AI 小红书文案生成器
+        categoryId:
+          type: integer
+          format: int64
+        categoryName:
+          type: string
+          example: Copywriting
+        description:
+          type: string
+        coverUrl:
+          type: string
+          nullable: true
+        toolType:
+          type: string
+          enum: [TEXT_GENERATION, IMAGE_GENERATION, VIDEO_GENERATION, AUDIO_GENERATION, DIGITAL_HUMAN]
+          example: TEXT_GENERATION
+        inputModality:
+          type: string
+          enum: [TEXT, IMAGE, AUDIO, VIDEO, FILE, MULTIMODAL]
+          example: TEXT
+        outputModality:
+          type: string
+          enum: [TEXT, IMAGE, AUDIO, VIDEO, REPORT, JSON]
+          example: TEXT
+        configNote:
+          type: string
+          nullable: true
+        modelConfigId:
+          type: integer
+          format: int64
+          nullable: true
+        modelConfigName:
+          type: string
+          nullable: true
+        modelName:
+          type: string
+          nullable: true
+        status:
+          $ref: "#/components/schemas/ToolStatus"
+        estimatedCreditCost:
+          type: integer
+          example: 1
+        executionHandler:
+          type: string
+          nullable: true
+          description: Worker-side execution handler key for this tool.
+
+    ToolDetailApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/ToolDetail"
+
+    ToolDetail:
+      allOf:
+        - $ref: "#/components/schemas/ToolSummary"
+        - type: object
+          properties:
+            fields:
+              type: array
+              items:
+                $ref: "#/components/schemas/ToolField"
+
+    ToolFieldListApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: "#/components/schemas/ToolField"
+
+    ToolField:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        fieldKey:
+          type: string
+          example: productName
+        fieldName:
+          type: string
+          example: 产品名称
+        fieldType:
+          type: string
+          enum: [text, textarea, select, number, radio, checkbox, slider, image, file]
+        placeholder:
+          type: string
+          nullable: true
+        options:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/SelectOption"
+        optionsJson:
+          type: string
+          nullable: true
+        validationJson:
+          type: string
+          nullable: true
+        required:
+          type: boolean
+        sortOrder:
+          type: integer
+        status:
+          type: string
+          example: ACTIVE
+
+    SelectOption:
+      type: object
+      properties:
+        label:
+          type: string
+        value:
+          type: string
+
+    UpsertToolRequest:
+      type: object
+      required: [toolCode, toolName, categoryId, status, estimatedCreditCost]
+      properties:
+        toolCode:
+          type: string
+        toolName:
+          type: string
+        categoryId:
+          type: integer
+          format: int64
+        description:
+          type: string
+        coverUrl:
+          type: string
+          nullable: true
+        toolType:
+          type: string
+          enum: [TEXT_GENERATION, IMAGE_GENERATION, VIDEO_GENERATION, AUDIO_GENERATION, DIGITAL_HUMAN]
+        inputModality:
+          type: string
+          enum: [TEXT, IMAGE, AUDIO, VIDEO, FILE, MULTIMODAL]
+        outputModality:
+          type: string
+          enum: [TEXT, IMAGE, AUDIO, VIDEO, REPORT, JSON]
+        configNote:
+          type: string
+          nullable: true
+        modelConfigId:
+          type: integer
+          format: int64
+          nullable: true
+        status:
+          $ref: "#/components/schemas/ToolStatus"
+        estimatedCreditCost:
+          type: integer
+          minimum: 0
+
+    UpdateToolFieldsRequest:
+      type: object
+      required: [fields]
+      properties:
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/ToolFieldRequest"
+
+    ToolFieldRequest:
+      type: object
+      required: [fieldKey, fieldName, fieldType, required, sortOrder]
+      properties:
+        fieldKey:
+          type: string
+        fieldName:
+          type: string
+        fieldType:
+          type: string
+          enum: [text, textarea, select, number, radio, checkbox, slider, image, file]
+        placeholder:
+          type: string
+          nullable: true
+        optionsJson:
+          type: string
+          nullable: true
+        validationJson:
+          type: string
+          nullable: true
+        required:
+          type: boolean
+        sortOrder:
+          type: integer
+
+    TaskStatus:
+      type: string
+      enum: [CREATED, QUEUED, PROCESSING, RETRYING, SUCCESS, FAILED, TIMEOUT, CANCELLED]
+
+    CreateTaskRequest:
+      type: object
+      required: [toolCode, params]
+      properties:
+        toolCode:
+          type: string
+          example: xiaohongshu_copywriting
+        params:
+          type: object
+          additionalProperties: true
+          example:
+            productName: 五一护理套餐
+            targetCustomer: 年轻女?
+            style: 种草
+        clientRequestId:
+          type: string
+          nullable: true
+          description: 前端幂等请求 ID，对应规划里?clientRequestId?
+
+    RegenerateAgentRunRequest:
+      type: object
+      properties:
+        clientRequestId:
+          type: string
+          maxLength: 64
+          description: 可选幂等键；重复请求返回同一 run
+
+    EditRegenerateAgentMessageRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          maxLength: 8000
+        clientRequestId:
+          type: string
+          maxLength: 64
+
+    CreateAgentMessageResult:
+      type: object
+      properties:
+        sessionId:
+          type: integer
+          format: int64
+        messageId:
+          type: integer
+          format: int64
+        runId:
+          type: integer
+          format: int64
+        runStatus:
+          type: string
+
+    CreateAgentMessageApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/CreateAgentMessageResult"
+
+    RegenerateTaskRequest:
+      type: object
+      properties:
+        params:
+          type: object
+          additionalProperties: true
+          description: 重新生成时覆盖原任务参数；为空则沿用原参数?
+
+    TaskStatusApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/TaskStatusResult"
+
+    TaskStatusResult:
+      type: object
+      properties:
+        taskId:
+          type: integer
+          format: int64
+        taskNo:
+          type: string
+          example: T202605070001
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        progressMessage:
+          type: string
+          nullable: true
+
+    TaskPageApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/TaskPage"
+
+    TaskPage:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskDetail"
+        total:
+          type: integer
+          format: int64
+        pageNo:
+          type: integer
+        pageSize:
+          type: integer
+        hasNext:
+          type: boolean
+
+    TaskDetailApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/TaskDetail"
+
+    TaskDetail:
+      type: object
+      properties:
+        taskId:
+          type: integer
+          format: int64
+        taskNo:
+          type: string
+        toolCode:
+          type: string
+        toolName:
+          type: string
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        progress:
+          type: integer
+        progressMessage:
+          type: string
+          nullable: true
+        params:
+          type: object
+          additionalProperties: true
+        result:
+          $ref: "#/components/schemas/TaskResult"
+        results:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/TaskResult"
+        errorCode:
+          type: string
+          nullable: true
+        errorMessage:
+          type: string
+          nullable: true
+        estimatedCreditCost:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    TaskResult:
+      type: object
+      nullable: true
+      properties:
+        resourceType:
+          type: string
+          enum: [TEXT, MARKDOWN, JSON, IMAGE, AUDIO, VIDEO, REPORT]
+        contentText:
+          type: string
+          nullable: true
+        contentJson:
+          type: object
+          additionalProperties: true
+          nullable: true
+        sortOrder:
+          type: integer
+          nullable: true
+
+    CreditAccountApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/CreditAccount"
+
+    CreditAccount:
+      type: object
+      properties:
+        userId:
+          type: integer
+          format: int64
+        balance:
+          type: integer
+          example: 100
+        frozen:
+          type: integer
+          example: 0
+        available:
+          type: integer
+          example: 100
+        totalGranted:
+          type: integer
+        totalConsumed:
+          type: integer
+        status:
+          type: string
+          enum: [ACTIVE, DISABLED]
+
+    CreditLogType:
+      type: string
+      enum: [FREEZE, DEDUCT, RELEASE, MANUAL_ADD, MANUAL_DEDUCT]
+
+    CreditLogPageApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/CreditLogPage"
+
+    CreditLogPage:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreditLog"
+        total:
+          type: integer
+          format: int64
+        pageNo:
+          type: integer
+        pageSize:
+          type: integer
+        hasNext:
+          type: boolean
+
+    CreditLog:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        taskId:
+          type: integer
+          format: int64
+          nullable: true
+        logType:
+          $ref: "#/components/schemas/CreditLogType"
+        amount:
+          type: integer
+        frozenAmount:
+          type: integer
+        balanceBefore:
+          type: integer
+        balanceAfter:
+          type: integer
+        frozenBefore:
+          type: integer
+        frozenAfter:
+          type: integer
+        operatorType:
+          type: string
+          enum: [SYSTEM, ADMIN, USER]
+        reason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    ManualCreditRequest:
+      type: object
+      required: [amount]
+      properties:
+        amount:
+          type: integer
+          minimum: 1
+          example: 50
+        reason:
+          type: string
+          example: 自动化测试补充算?
+
+    AdminUserPageApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/AdminUserPage"
+
+    AdminUserPage:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminUser"
+        total:
+          type: integer
+          format: int64
+        pageNo:
+          type: integer
+        pageSize:
+          type: integer
+        hasNext:
+          type: boolean
+
+    AdminUserApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/AdminUser"
+
+    AdminUser:
+      allOf:
+        - $ref: "#/components/schemas/UserProfile"
+        - type: object
+          properties:
+            creditAccount:
+              $ref: "#/components/schemas/CreditAccount"
+
+    UpdateUserStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ACTIVE, DISABLED]
+          example: DISABLED
+
+    AgentModelConfigApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/AgentModelConfig"
+
+    AgentModelConfigListApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: "#/components/schemas/AgentModelConfig"
+
+    ModelProviderDescriptor:
+      type: object
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        capabilities:
+          type: array
+          items:
+            type: string
+        defaultBaseUrl:
+          type: string
+          nullable: true
+        defaultModel:
+          type: string
+          nullable: true
+        billingDefault:
+          type: string
+          nullable: true
+        testStrategy:
+          type: string
+          nullable: true
+        workerReady:
+          type: boolean
+        description:
+          type: string
+          nullable: true
+
+    ModelProviderApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/ModelProviderDescriptor"
+
+    ModelProviderListApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: "#/components/schemas/ModelProviderDescriptor"
+
+    AgentModelConfig:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        displayName:
+          type: string
+          nullable: true
+        configCode:
+          type: string
+          nullable: true
+        provider:
+          type: string
+        modelName:
+          type: string
+        baseUrl:
+          type: string
+          nullable: true
+        apiKeyMasked:
+          type: string
+          nullable: true
+        minimaxGroupId:
+          type: string
+          nullable: true
+        consoleUrl:
+          type: string
+          nullable: true
+        balanceUrl:
+          type: string
+          nullable: true
+        docsUrl:
+          type: string
+          nullable: true
+        timeoutSeconds:
+          type: integer
+        inputTokenPricePer1m:
+          type: number
+          format: double
+        outputTokenPricePer1m:
+          type: number
+          format: double
+        billingUnit:
+          type: string
+          enum: [TOKEN_PER_M, PER_CALL]
+        unitPrice:
+          type: number
+          format: double
+        enabled:
+          type: boolean
+        isDefault:
+          type: boolean
+        capabilities:
+          type: array
+          items:
+            type: string
+          description: Execution capabilities supported by this credential set.
+
+    AgentModelConfigRequest:
+      type: object
+      required: [provider, modelName]
+      properties:
+        displayName:
+          type: string
+        configCode:
+          type: string
+        provider:
+          type: string
+        modelName:
+          type: string
+        baseUrl:
+          type: string
+        apiKey:
+          type: string
+        minimaxGroupId:
+          type: string
+        consoleUrl:
+          type: string
+        balanceUrl:
+          type: string
+        docsUrl:
+          type: string
+        timeoutSeconds:
+          type: integer
+          minimum: 1
+          maximum: 300
+        inputTokenPricePer1m:
+          type: number
+          format: double
+          description: Input token cost per 1M tokens.
+        outputTokenPricePer1m:
+          type: number
+          format: double
+          description: Output token cost per 1M tokens.
+        billingUnit:
+          type: string
+          enum: [TOKEN_PER_M, PER_CALL]
+        unitPrice:
+          type: number
+          format: double
+          description: Cost per billable generated item when billingUnit is PER_CALL.
+        enabled:
+          type: boolean
+        isDefault:
+          type: boolean
+        capabilities:
+          type: array
+          items:
+            type: string
+
+    AgentModelConfigTestApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                success:
+                  type: boolean
+                provider:
+                  type: string
+                modelName:
+                  type: string
+                latencyMs:
+                  type: integer
+                message:
+                  type: string
+                sample:
+                  type: string
+
+    BillingOverviewApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/BillingOverview"
+
+    BillingOverview:
+      type: object
+      properties:
+        todayPromptTokens:
+          type: integer
+          format: int64
+        todayCompletionTokens:
+          type: integer
+          format: int64
+        todayTotalTokens:
+          type: integer
+          format: int64
+        todayCostAmount:
+          type: number
+          format: double
+        todayChargedCredits:
+          type: integer
+          format: int64
+        todayUsageCount:
+          type: integer
+          format: int64
+
+    BillingUsageLogPageApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                list:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/BillingUsageLog"
+                total:
+                  type: integer
+                  format: int64
+
+    BillingUsageLog:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        sourceType:
+          type: string
+          enum: [TASK, AGENT_RUN]
+        sourceId:
+          type: integer
+          format: int64
+        userId:
+          type: integer
+          format: int64
+        provider:
+          type: string
+          nullable: true
+        modelName:
+          type: string
+          nullable: true
+        promptTokens:
+          type: integer
+        completionTokens:
+          type: integer
+        totalTokens:
+          type: integer
+        inputTokenPricePer1m:
+          type: number
+          format: double
+        outputTokenPricePer1m:
+          type: number
+          format: double
+        billingUnit:
+          type: string
+          enum: [TOKEN_PER_M, PER_CALL]
+        billableUnits:
+          type: integer
+        unitPrice:
+          type: number
+          format: double
+        costAmount:
+          type: number
+          format: double
+        chargedCredits:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    TaskExecutionContextApiResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/TaskExecutionContext"
+
+    TaskExecutionContext:
+      type: object
+      properties:
+        taskId:
+          type: integer
+          format: int64
+        taskNo:
+          type: string
+        userId:
+          type: integer
+          format: int64
+        toolCode:
+          type: string
+        toolName:
+          type: string
+        toolType:
+          type: string
+          enum: [TEXT_GENERATION, IMAGE_GENERATION, VIDEO_GENERATION, AUDIO_GENERATION, DIGITAL_HUMAN]
+        inputModality:
+          type: string
+          enum: [TEXT, IMAGE, AUDIO, VIDEO, FILE, MULTIMODAL]
+        outputModality:
+          type: string
+          enum: [TEXT, IMAGE, AUDIO, VIDEO, REPORT, JSON]
+        params:
+          type: object
+          additionalProperties: true
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/ToolField"
+        systemPrompt:
+          type: string
+          nullable: true
+        userPromptTemplate:
+          type: string
+          nullable: true
+        estimatedCreditCost:
+          type: integer
+        modelConfig:
+          $ref: "#/components/schemas/ExecutionModelConfig"
+
+    ExecutionModelConfig:
+      type: object
+      nullable: true
+      properties:
+        provider:
+          type: string
+        modelName:
+          type: string
+        baseUrl:
+          type: string
+          nullable: true
+        apiKey:
+          type: string
+          nullable: true
+        minimaxGroupId:
+          type: string
+          nullable: true
+        timeoutSeconds:
+          type: integer
+        capabilities:
+          type: array
+          items:
+            type: string
+          nullable: true
+          description: Declared execution capabilities for this resolved model credential.
+
+    ProcessingRequest:
+      type: object
+      properties:
+        progressMessage:
+          type: string
+          example: AI 正在生成内容
+
+    TaskSuccessRequest:
+      type: object
+      required: [resourceType, contentText]
+      properties:
+        resourceType:
+          type: string
+          enum: [TEXT, MARKDOWN, JSON, IMAGE, AUDIO, VIDEO, REPORT]
+          example: MARKDOWN
+        contentText:
+          type: string
+          example: "# Generated result"
+        promptTokens:
+          type: integer
+          nullable: true
+          description: Actual input tokens reported by worker.
+        completionTokens:
+          type: integer
+          nullable: true
+          description: Actual output tokens reported by worker.
+        billableUnits:
+          type: integer
+          nullable: true
+          description: Billable generated items for per-call/image/video pricing.
+
+    TaskFailedRequest:
+      type: object
+      required: [errorCode, errorMessage]
+      properties:
+        errorCode:
+          type: string
+          example: MODEL_CALL_FAILED
+        errorMessage:
+          type: string
+          example: Model call failed

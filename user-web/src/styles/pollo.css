@@ -1,0 +1,1972 @@
+.pollo-workspace,
+.pollo-workspace * {
+  box-sizing: border-box;
+}
+
+.pollo-workspace {
+  min-height: 100vh;
+  background: #0d0d12;
+  color: white;
+}
+
+.pollo-workspace a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.pollo-workspace button,
+.pollo-workspace input,
+.pollo-workspace textarea {
+  font: inherit;
+}
+
+.pollo-workspace button {
+  cursor: pointer;
+  border: 0;
+}
+
+.pollo-topbar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 40;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #0d0d12;
+  color: white;
+}
+
+.pollo-topbar > div {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px 0 12px;
+}
+
+.pollo-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pollo-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 1px;
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 0;
+}
+
+.pollo-brand-dot {
+  font-size: 20px;
+  font-weight: 650;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.pollo-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pollo-sidebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.pollo-sidebar-toggle:hover,
+.pollo-icon-btn:hover {
+  color: white;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.pollo-top-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: min(38vw, 430px);
+  height: 36px;
+  margin: 0 16px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 999px;
+  padding: 0 13px;
+  color: rgba(255, 255, 255, 0.48);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.pollo-top-search input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  color: white;
+  background: transparent;
+  font-size: 14px;
+}
+
+.pollo-top-search input::placeholder {
+  color: rgba(255, 255, 255, 0.36);
+}
+
+.pollo-credit,
+.pollo-customer-button,
+.pollo-project,
+.pollo-icon-btn,
+.pollo-login-link,
+.pollo-start-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: white;
+  background: transparent;
+}
+
+.pollo-login-link {
+  height: 36px;
+  padding: 0 10px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 14px;
+}
+
+.pollo-start-link {
+  height: 40px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: white;
+  color: #09090d;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.pollo-credit {
+  height: 32px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 0 12px;
+  color: #ff8aa8;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.pollo-customer-button {
+  height: 32px;
+  border-radius: 10px;
+  padding: 0 12px;
+  color: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.pollo-project {
+  color: rgba(255, 255, 255, 0.64);
+  font-size: 14px;
+}
+
+.pollo-project-name {
+  display: inline-block;
+  max-width: 128px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pollo-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.66);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.pollo-notification-wrap {
+  position: relative;
+}
+
+.pollo-notification-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  z-index: 80;
+  width: 220px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: #18181f;
+  padding: 14px;
+  color: white;
+  box-shadow: 0 18px 54px rgba(0, 0, 0, 0.4);
+}
+
+.pollo-notification-popover strong,
+.pollo-notification-popover p {
+  margin: 0;
+}
+
+.pollo-notification-popover p {
+  margin-top: 5px;
+  color: rgba(255, 255, 255, 0.54);
+  font-size: 13px;
+}
+
+.pollo-notification-popover a {
+  display: inline-flex;
+  margin-top: 10px;
+  color: #ff5b85;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.pollo-menu {
+  display: none;
+  background: transparent;
+  color: white;
+}
+
+.pollo-sidebar {
+  position: fixed;
+  left: 0;
+  top: 52px;
+  bottom: 0;
+  z-index: 30;
+  width: 180px;
+  overflow-y: auto;
+  background: #0d0d12;
+  padding: 12px;
+  color: white;
+}
+
+.pollo-sidebar.desktop-collapsed {
+  display: none;
+}
+
+.pollo-mobile-backdrop {
+  display: none;
+}
+
+.pollo-sidebar-nav {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pollo-nav-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pollo-nav-group.divided {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 12px;
+}
+
+.pollo-nav-label {
+  margin: 0 0 8px;
+  padding: 0 8px;
+  color: rgba(255, 255, 255, 0.34);
+  font-size: 12px;
+}
+
+.pollo-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 14px;
+  transition: 0.2s ease;
+}
+
+.pollo-nav-link:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: white;
+}
+
+.pollo-nav-link.active {
+  background: #32121f;
+  color: #ff3466;
+}
+
+.pollo-nav-bottom {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 12px;
+}
+
+.pollo-referral {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 54px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.pollo-referral strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: white;
+  font-size: 14px;
+}
+
+.pollo-referral small {
+  margin-top: 2px;
+  color: rgba(255, 255, 255, 0.34);
+}
+
+.pollo-credit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.035);
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.pollo-credit-panel span {
+  color: rgba(255, 255, 255, 0.42);
+  font-size: 11px;
+}
+
+.pollo-credit-panel strong {
+  color: white;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.pollo-credit-panel small {
+  color: rgba(255, 255, 255, 0.36);
+  font-weight: 500;
+}
+
+.pollo-credit-panel em {
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pollo-credit-panel i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ff3466, #7dd3fc);
+}
+
+.pollo-new-badge {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #ff3466;
+  color: white;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.pollo-workspace-content {
+  min-height: 100vh;
+  padding: 102px 40px 48px 208px;
+  background: #08080b;
+}
+
+.pollo-workspace--sidebar-collapsed .pollo-workspace-content {
+  padding-left: 40px;
+}
+
+.pollo-service-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.65);
+  padding: 16px;
+  backdrop-filter: blur(10px);
+}
+
+.pollo-service-card {
+  position: relative;
+  width: min(360px, 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 28px;
+  background: #1d1d22;
+  padding: 26px;
+  text-align: center;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+}
+
+.pollo-service-close {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.pollo-service-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: white;
+}
+
+.pollo-service-icon {
+  display: inline-flex;
+  width: 48px;
+  height: 48px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  background: rgba(255, 52, 102, 0.14);
+  color: #ff5b85;
+}
+
+.pollo-service-card h2 {
+  margin: 16px 0 0;
+  font-size: 20px;
+}
+
+.pollo-service-card p {
+  margin: 8px 0 0;
+  color: rgba(255, 255, 255, 0.56);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.pollo-service-qr {
+  display: flex;
+  width: min(224px, 100%);
+  aspect-ratio: 1;
+  align-items: center;
+  justify-content: center;
+  margin: 20px auto 0;
+  border-radius: 22px;
+  background: white;
+  padding: 12px;
+}
+
+.pollo-service-qr img {
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+  object-fit: contain;
+}
+
+.pollo-workspace-inner {
+  max-width: 1142px;
+  margin: 0 auto;
+}
+
+.pollo-page-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.pollo-eyebrow {
+  margin: 0 0 8px;
+  color: #ff5b85;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.pollo-page-heading h1 {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+.pollo-heading-desc {
+  max-width: 720px;
+  margin: 8px 0 0;
+  color: rgba(255, 255, 255, 0.52);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.pollo-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pollo-pink-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: #ff3466;
+  color: white;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.pollo-workspace-card {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  background: #17171d;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.pollo-home-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0;
+  background: linear-gradient(90deg, #fff, #dadcff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-size: 32px;
+  line-height: 44px;
+  font-weight: 500;
+}
+
+.pollo-mode-row {
+  display: flex;
+  justify-content: center;
+  padding: 32px 0;
+}
+
+.pollo-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: min(552px, 100%);
+  min-height: 58px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pollo-mode-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 18px;
+  font-weight: 750;
+  transition: 0.2s ease;
+}
+
+.pollo-mode-tabs button.active {
+  border: 1px solid rgba(255, 109, 154, 0.6);
+  background: #2a141d;
+  color: #ff5b85;
+  box-shadow: 0 0 30px rgba(255, 52, 102, 0.2);
+}
+
+.pollo-composer {
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 22px;
+  background: #191920;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.pollo-composer-wrap.compact .pollo-composer {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.pollo-composer-input {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  min-height: 114px;
+}
+
+.pollo-composer-input.tall {
+  min-height: 150px;
+}
+
+.pollo-upload {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 60px;
+  height: 60px;
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.pollo-upload:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.pollo-upload-status {
+  margin: -8px 0 12px 76px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.52);
+}
+
+.pollo-upload-status.error {
+  color: #fca5a5;
+}
+
+.pollo-composer textarea {
+  width: 100%;
+  min-height: 92px;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: white;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.pollo-composer textarea::placeholder,
+.pollo-workspace input::placeholder {
+  color: rgba(255, 255, 255, 0.25);
+}
+
+.pollo-composer-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.pollo-chip,
+.pollo-icon-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.pollo-chip.active {
+  color: #ff3466;
+}
+
+.pollo-chip span {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(217, 70, 239, 0.15);
+  color: #f0abfc;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.pollo-style-chip {
+  padding-left: 8px;
+}
+
+.pollo-style-chip > span {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #76d4ff 0%, #f2d06b 44%, #ff6b91 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.pollo-icon-chip {
+  width: 36px;
+  justify-content: center;
+  padding: 0;
+}
+
+.pollo-composer-controls em {
+  margin-left: auto;
+  color: rgba(255, 255, 255, 0.24);
+  font-size: 12px;
+  text-decoration: line-through;
+  font-style: normal;
+}
+
+.pollo-generate {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.25);
+  font-weight: 700;
+}
+
+.pollo-generate:not(:disabled) {
+  background: #ff3466;
+  color: white;
+  box-shadow: 0 0 24px rgba(255, 52, 102, 0.28);
+}
+
+.pollo-select-chip {
+  position: relative;
+}
+
+.pollo-menu-pop {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 10;
+  min-width: 180px;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: #23232b;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+}
+
+.pollo-menu-pop button {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  text-align: left;
+}
+
+.pollo-menu-pop button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: white;
+}
+
+.pollo-format-chip-group,
+.pollo-image-format-chip-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  min-height: 36px;
+  overflow: visible;
+  border-radius: 8px;
+  background: #25252d;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.pollo-format-chip-group .pollo-format-value,
+.pollo-image-format-chip-group .pollo-image-format-value {
+  position: relative;
+  min-height: 36px;
+  border-radius: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.pollo-image-format-chip-group .pollo-image-format-value {
+  min-width: 50px;
+  justify-content: center;
+  padding: 0 12px;
+}
+
+.pollo-format-chip-group .pollo-format-value + .pollo-format-value::before,
+.pollo-image-format-chip-group .pollo-image-format-value + .pollo-image-format-value::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 16px;
+  transform: translateY(-50%);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.pollo-format-pop {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  z-index: 20;
+  width: 368px;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: #1c1c24;
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.45);
+}
+
+.pollo-format-section + .pollo-format-section {
+  margin-top: 16px;
+}
+
+.pollo-format-section p {
+  margin: 0 0 8px;
+  color: rgba(255, 255, 255, 0.36);
+  font-size: 13px;
+}
+
+.pollo-format-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.pollo-format-options.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pollo-format-options button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+  font-weight: 700;
+}
+
+.pollo-format-options button.active {
+  background: rgba(255, 255, 255, 0.075);
+  color: white;
+}
+
+.pollo-ratio-options,
+.pollo-image-ratio-options {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.pollo-ratio-options button,
+.pollo-image-ratio-options button {
+  min-height: 58px;
+  flex-direction: column;
+  font-size: 14px;
+}
+
+.pollo-image-format-pop {
+  width: 368px;
+}
+
+.pollo-image-count-options {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.pollo-home-agent-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.pollo-home-agent-pills button {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.pollo-promo-strip {
+  display: flex;
+  align-items: center;
+  min-height: 53px;
+  margin-top: 12px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #411c75, #6a1e69, #aa1f51);
+  box-shadow: 0 16px 44px rgba(90, 28, 112, 0.18);
+  font-size: 14px;
+}
+
+.pollo-promo-strip span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 12px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: rgba(37, 16, 66, 0.8);
+  color: #ff3466;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.pollo-promo-strip strong {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.pollo-promo-strip a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: white;
+  color: #17171d;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.pollo-section-block {
+  margin-top: 40px;
+}
+
+.pollo-hot-section {
+  margin-top: 76px;
+}
+
+.pollo-section-block h2,
+.pollo-section-head h2 {
+  margin: 0 0 16px;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.pollo-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.pollo-section-head a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 14px;
+}
+
+.pollo-media-rail {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.pollo-media-card {
+  position: relative;
+  flex: 0 0 252px;
+  height: 141px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: #15151a;
+}
+
+.pollo-media-card img,
+.pollo-tool-image img,
+.pollo-official-tool-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s ease;
+}
+
+.pollo-media-card:hover img,
+.pollo-tool-card:hover img,
+.pollo-official-tool-card:hover img {
+  transform: scale(1.05);
+}
+
+.pollo-media-shade,
+.pollo-tool-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.74), rgba(0, 0, 0, 0.15), transparent);
+}
+
+.pollo-media-tag,
+.pollo-tool-tag {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: rgba(255, 255, 255, 0.76);
+  font-size: 12px;
+  font-weight: 700;
+  backdrop-filter: blur(10px);
+}
+
+.pollo-media-chevron {
+  position: absolute;
+  right: 12px;
+  top: 16px;
+}
+
+.pollo-media-play {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+}
+
+.pollo-media-text {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 16px;
+}
+
+.pollo-media-text p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pollo-media-text h3 {
+  max-width: 190px;
+  margin: 4px 0 0;
+  font-size: 20px;
+  line-height: 20px;
+  font-weight: 900;
+}
+
+.pollo-tool-grid,
+.pollo-official-tool-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.pollo-tool-card,
+.pollo-official-tool-card {
+  display: block;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: #15151a;
+  transition: 0.2s ease;
+}
+
+.pollo-tool-card:hover,
+.pollo-official-tool-card:hover {
+  border-color: rgba(255, 52, 102, 0.45);
+}
+
+.pollo-tool-image,
+.pollo-official-tool-image {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #1b1b22;
+}
+
+.pollo-try-now,
+.pollo-use-tool {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #ff3466;
+  color: white;
+  font-size: 12px;
+  font-weight: 800;
+  opacity: 0;
+  transition: 0.2s ease;
+}
+
+.pollo-tool-card:hover .pollo-try-now,
+.pollo-official-tool-card:hover .pollo-use-tool {
+  opacity: 1;
+}
+
+.pollo-tool-copy,
+.pollo-official-tool-copy {
+  padding: 12px;
+}
+
+.pollo-tool-copy h3,
+.pollo-tool-copy p,
+.pollo-official-tool-copy a,
+.pollo-official-tool-copy p {
+  margin: 0;
+}
+
+.pollo-tool-copy h3,
+.pollo-official-tool-copy a {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  color: white;
+}
+
+.pollo-tool-copy p,
+.pollo-official-tool-copy p {
+  margin-top: 4px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.pollo-official-tool-copy span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  color: #ffb86b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pollo-tool-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.pollo-tool-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.pollo-tool-tabs button.active {
+  background: #32121f;
+  color: #ff5b85;
+}
+
+.pollo-tool-filters {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(150px, 220px) auto;
+  gap: 10px;
+  margin: -10px 0 20px;
+}
+
+.pollo-search-field,
+.pollo-filter-select {
+  min-height: 42px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: #15151a;
+  color: white;
+}
+
+.pollo-search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.pollo-search-field input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: white;
+}
+
+.pollo-filter-select {
+  padding: 0 12px;
+}
+
+.pollo-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 20px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 13px;
+}
+
+.pollo-pagination button {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: white;
+  font-weight: 700;
+}
+
+.pollo-pagination button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.pollo-state {
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  color: rgba(255, 255, 255, 0.55);
+  text-align: center;
+}
+
+.pollo-create-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.65fr);
+  gap: 18px;
+}
+
+.pollo-create-feed-page {
+  position: relative;
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  padding: 0 0 24px;
+}
+
+.pollo-create-feed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.pollo-create-feed-head p,
+.pollo-create-feed-head h1 {
+  margin: 0;
+}
+
+.pollo-create-feed-head p {
+  color: #ff3466;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.pollo-create-feed-head h1 {
+  margin-top: 4px;
+  font-size: 24px;
+  font-weight: 850;
+}
+
+.pollo-create-feed-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.76);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pollo-create-feed-head button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.pollo-create-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pollo-create-bottom-sentinel {
+  height: 1px;
+}
+
+.pollo-create-card {
+  min-height: 220px;
+  border-radius: 8px;
+  background: #17171d;
+  padding: 22px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.025);
+}
+
+.pollo-create-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pollo-create-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pollo-create-brand span {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: #9cff78;
+  background: #1a2130;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  font-size: 13px;
+  font-style: italic;
+  font-weight: 950;
+}
+
+.pollo-create-brand strong {
+  font-size: 16px;
+  font-weight: 850;
+}
+
+.pollo-create-card-head i {
+  width: 1px;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.pollo-create-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  padding: 0 8px;
+  color: rgba(255, 255, 255, 0.56);
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.pollo-create-card-head time {
+  color: rgba(255, 255, 255, 0.36);
+  font-size: 12px;
+}
+
+.pollo-create-prompt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.pollo-create-prompt p {
+  min-width: 0;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.7;
+}
+
+.pollo-create-materials {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pollo-create-materials figure {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  overflow: hidden;
+  margin: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pollo-create-materials img,
+.pollo-create-materials video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pollo-create-result {
+  width: min(280px, 100%);
+  margin-top: 12px;
+}
+
+.pollo-create-result .renderer-text,
+.pollo-create-result pre {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.pollo-create-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 80px;
+  border: 1px dashed rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 14px;
+  color: rgba(255, 255, 255, 0.58);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.pollo-create-status.success {
+  border-color: rgba(52, 211, 153, 0.22);
+  color: #8bf0c8;
+}
+
+.pollo-create-status.failed {
+  border-color: rgba(248, 113, 113, 0.22);
+  color: #fca5a5;
+}
+
+.pollo-create-progress {
+  flex: 1;
+  max-width: 160px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pollo-create-progress b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #ff3466;
+}
+
+.pollo-create-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pollo-create-actions button,
+.pollo-create-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.66);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pollo-create-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.pollo-create-actions .pollo-create-delete {
+  color: #fb7185;
+}
+
+.pollo-create-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 360px;
+  border: 1px dashed rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  color: rgba(255, 255, 255, 0.54);
+  text-align: center;
+}
+
+.pollo-create-empty strong {
+  margin-top: 10px;
+  color: white;
+  font-size: 16px;
+}
+
+.pollo-create-empty span {
+  margin-top: 5px;
+  font-size: 13px;
+}
+
+.pollo-create-composer-spacer {
+  height: 194px;
+}
+
+.pollo-create-composer-dock {
+  position: fixed;
+  left: 208px;
+  right: 40px;
+  bottom: 16px;
+  z-index: 35;
+  max-width: 1120px;
+  margin: 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 24px;
+  background: rgba(28, 28, 36, 0.94);
+  padding: 14px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(18px);
+  transform-origin: bottom center;
+  transition:
+    max-width 220ms ease,
+    padding 220ms ease,
+    border-radius 220ms ease,
+    transform 220ms ease,
+    background 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.pollo-workspace--sidebar-collapsed .pollo-create-composer-dock {
+  left: 40px;
+}
+
+.pollo-create-composer-dock .pollo-composer-input {
+  min-height: 92px;
+  transition: min-height 220ms ease;
+}
+
+.pollo-create-composer-dock .pollo-composer-input.tall {
+  min-height: 92px;
+}
+
+.pollo-create-composer-dock .pollo-composer textarea {
+  min-height: 72px;
+  transition: min-height 220ms ease;
+}
+
+.pollo-create-composer-dock.condensed {
+  max-width: min(620px, calc(100vw - 280px));
+  padding: 10px;
+  border-radius: 16px;
+  background: rgba(28, 28, 36, 0.82);
+  transform: scale(0.96);
+  box-shadow: 0 14px 54px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+.pollo-create-composer-dock.condensed .pollo-composer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pollo-create-composer-dock.condensed .pollo-composer-input,
+.pollo-create-composer-dock.condensed .pollo-composer-input.tall {
+  flex: 1;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+}
+
+.pollo-create-composer-dock.condensed .pollo-upload {
+  width: 42px;
+  height: 42px;
+}
+
+.pollo-create-composer-dock.condensed .pollo-composer textarea {
+  min-height: 34px;
+  max-height: 34px;
+  line-height: 34px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.pollo-create-composer-dock.condensed .pollo-composer-controls {
+  flex: 0 0 auto;
+  margin-top: 0;
+}
+
+.pollo-create-composer-dock.condensed .pollo-select-chip,
+.pollo-create-composer-dock.condensed .pollo-format-chip-group,
+.pollo-create-composer-dock.condensed .pollo-image-format-chip-group,
+.pollo-create-composer-dock.condensed .pollo-style-chip,
+.pollo-create-composer-dock.condensed .pollo-icon-chip,
+.pollo-create-composer-dock.condensed .pollo-composer-controls em,
+.pollo-create-composer-dock.condensed .pollo-upload-status {
+  display: none;
+}
+
+.pollo-panel {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 18px;
+  background: #17171d;
+  padding: 16px;
+}
+
+.pollo-panel h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.pollo-tool-select {
+  width: 100%;
+  height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: #202028;
+  color: white;
+  padding: 0 12px;
+}
+
+.pollo-alert {
+  margin-top: 12px;
+  border: 1px solid rgba(255, 184, 107, 0.28);
+  border-radius: 12px;
+  background: rgba(255, 184, 107, 0.08);
+  color: #ffd29a;
+  padding: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.pollo-assets-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.pollo-assets-head h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.pollo-asset-mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: #17171d;
+}
+
+.pollo-asset-mode-tabs button,
+.pollo-asset-mode-tabs a,
+.pollo-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  color: rgba(255, 255, 255, 0.58);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pollo-asset-mode-tabs .active,
+.pollo-filter-pill.active {
+  background: rgba(255, 255, 255, 0.1);
+  color: white;
+}
+
+.pollo-asset-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pollo-filter-pill {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.pollo-asset-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 22px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: #17171d;
+}
+
+.pollo-asset-toolbar span,
+.pollo-asset-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pollo-asset-toolbar span {
+  color: white;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.pollo-asset-toolbar em {
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 12px;
+  font-style: normal;
+}
+
+.pollo-asset-toolbar button {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pollo-asset-toolbar button:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+.pollo-asset-toolbar-selects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.pollo-asset-toolbar-selects select {
+  min-height: 32px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 9px;
+  background: #101015;
+  color: white;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.pollo-asset-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  min-height: 320px;
+  padding: 42px 24px;
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  background: #17171d;
+  text-align: center;
+}
+
+.pollo-asset-empty img {
+  width: min(220px, 68vw);
+  height: auto;
+  opacity: 0.86;
+}
+
+.pollo-asset-empty h3,
+.pollo-asset-empty p {
+  margin: 0;
+}
+
+.pollo-asset-empty h3 {
+  color: white;
+  font-size: 18px;
+}
+
+.pollo-asset-empty p {
+  max-width: 420px;
+  color: rgba(255, 255, 255, 0.52);
+  font-size: 13px;
+}
+
+@media (max-width: 1100px) {
+  .pollo-sidebar {
+    display: none;
+  }
+
+  .pollo-sidebar.mobile-open {
+    z-index: 45;
+    display: block;
+    width: min(280px, calc(100vw - 44px));
+    border-right: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 22px 0 80px rgba(0, 0, 0, 0.46);
+  }
+
+  .pollo-sidebar.desktop-collapsed.mobile-open {
+    display: block;
+  }
+
+  .pollo-sidebar-toggle {
+    display: none;
+  }
+
+  .pollo-top-search {
+    width: min(44vw, 320px);
+    margin: 0 10px;
+  }
+
+  .pollo-mobile-backdrop {
+    position: fixed;
+    inset: 52px 0 0 0;
+    z-index: 44;
+    display: block;
+    background: rgba(0, 0, 0, 0.56);
+    cursor: default;
+  }
+
+  .pollo-workspace-content {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .pollo-workspace--sidebar-collapsed .pollo-workspace-content {
+    padding-left: 16px;
+  }
+
+  .pollo-tool-grid,
+  .pollo-official-tool-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pollo-create-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pollo-create-composer-dock {
+    left: 16px;
+    right: 16px;
+    bottom: 12px;
+  }
+
+  .pollo-workspace--sidebar-collapsed .pollo-create-composer-dock {
+    left: 16px;
+  }
+
+  .pollo-create-composer-dock.condensed {
+    max-width: calc(100vw - 32px);
+  }
+
+}
+
+@media (max-width: 700px) {
+  .pollo-top-search,
+  .pollo-credit,
+  .pollo-customer-button,
+  .pollo-notification-wrap,
+  .pollo-project-name {
+    display: none;
+  }
+
+  .pollo-menu {
+    display: block;
+  }
+
+  .pollo-tool-grid,
+  .pollo-official-tool-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pollo-tool-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .pollo-pagination {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .pollo-assets-head,
+  .pollo-asset-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .pollo-asset-toolbar-selects {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .pollo-asset-toolbar-selects select {
+    flex: 1;
+    min-width: 140px;
+  }
+
+  .pollo-page-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .pollo-promo-strip {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .pollo-promo-strip a {
+    margin-left: 0;
+  }
+
+  .pollo-create-feed-page {
+    padding-bottom: 0;
+  }
+
+  .pollo-create-card {
+    padding: 16px;
+  }
+
+  .pollo-create-prompt {
+    flex-direction: column;
+  }
+
+  .pollo-create-composer-spacer {
+    height: 230px;
+  }
+
+  .pollo-create-composer-dock {
+    padding: 10px;
+    border-radius: 18px;
+  }
+
+  .pollo-create-composer-dock .pollo-composer-controls {
+    max-height: 86px;
+    overflow: auto;
+  }
+
+}

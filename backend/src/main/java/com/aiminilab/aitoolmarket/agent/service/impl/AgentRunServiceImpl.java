@@ -1,0 +1,1603 @@
+package com.aiminilab.aitoolmarket.agent.service.impl;
+
+import com.aiminilab.aitoolmarket.agent.client.AgentServiceClient;
+import com.aiminilab.aitoolmarket.agent.config.AgentMemorySettings;
+import com.aiminilab.aitoolmarket.agent.config.AgentPromptSettings;
+import com.aiminilab.aitoolmarket.agent.config.AgentRouterSettings;
+import com.aiminilab.aitoolmarket.agent.dto.AgentRunEventResponse;
+import com.aiminilab.aitoolmarket.agent.dto.AgentRunResponse;
+import com.aiminilab.aitoolmarket.agent.dto.AgentRouterSettingsResponse;
+import com.aiminilab.aitoolmarket.agent.dto.AgentToolCallResponse;
+import com.aiminilab.aitoolmarket.agent.dto.AgentToolDescriptorResponse;
+import com.aiminilab.aitoolmarket.agent.dto.BindAgentToolCallTaskRequest;
+import com.aiminilab.aitoolmarket.agent.dto.CompleteAgentRunRequest;
+import com.aiminilab.aitoolmarket.agent.dto.UpsertStreamingAgentAnswerRequest;
+import com.aiminilab.aitoolmarket.agent.dto.CompleteAgentToolCallRequest;
+import com.aiminilab.aitoolmarket.agent.dto.ConfirmAgentToolRequest;
+import com.aiminilab.aitoolmarket.agent.dto.CreateAgentMessageRequest;
+import com.aiminilab.aitoolmarket.agent.dto.CreateAgentMessageResponse;
+import com.aiminilab.aitoolmarket.agent.dto.EditRegenerateAgentMessageRequest;
+import com.aiminilab.aitoolmarket.agent.dto.RegenerateAgentRunRequest;
+import com.aiminilab.aitoolmarket.agent.dto.CreateAgentRunEventRequest;
+import com.aiminilab.aitoolmarket.agent.dto.CreateAgentToolCallRequest;
+import com.aiminilab.aitoolmarket.agent.dto.FailAgentRunRequest;
+import com.aiminilab.aitoolmarket.agent.dto.FailAgentToolCallRequest;
+import com.aiminilab.aitoolmarket.agent.dto.InternalAgentFileChunkContextResponse;
+import com.aiminilab.aitoolmarket.agent.dto.InternalAgentModelConfigResponse;
+import com.aiminilab.aitoolmarket.agent.dto.InternalAgentMessageResponse;
+import com.aiminilab.aitoolmarket.agent.dto.InternalAgentRunContextResponse;
+import com.aiminilab.aitoolmarket.agent.dto.InternalAgentFileContextResponse;
+import com.aiminilab.aitoolmarket.agent.dto.InternalPendingToolContextResponse;
+import com.aiminilab.aitoolmarket.agent.dto.UpdateAgentToolPreferenceRequest;
+import com.aiminilab.aitoolmarket.agent.entity.AgentFile;
+import com.aiminilab.aitoolmarket.agent.entity.AgentFileChunk;
+import com.aiminilab.aitoolmarket.agent.entity.AgentContextSnapshot;
+import com.aiminilab.aitoolmarket.agent.entity.AgentModelConfig;
+import com.aiminilab.aitoolmarket.agent.entity.AgentMessage;
+import com.aiminilab.aitoolmarket.agent.entity.AgentPendingToolContext;
+import com.aiminilab.aitoolmarket.agent.entity.AgentRun;
+import com.aiminilab.aitoolmarket.agent.entity.AgentRunEvent;
+import com.aiminilab.aitoolmarket.agent.entity.AgentSession;
+import com.aiminilab.aitoolmarket.agent.entity.AgentToolCall;
+import com.aiminilab.aitoolmarket.agent.mapper.AgentFileChunkMapper;
+import com.aiminilab.aitoolmarket.agent.mapper.AgentContextSnapshotMapper;
+import com.aiminilab.aitoolmarket.agent.mapper.AgentMessageMapper;
+import com.aiminilab.aitoolmarket.agent.mapper.AgentFileMapper;
+import com.aiminilab.aitoolmarket.agent.mapper.AgentPendingToolContextMapper;
+import com.aiminilab.aitoolmarket.agent.mapper.AgentRunEventMapper;
+import com.aiminilab.aitoolmarket.agent.mapper.AgentRunMapper;
+import com.aiminilab.aitoolmarket.agent.mapper.AgentSessionMapper;
+import com.aiminilab.aitoolmarket.agent.mapper.AgentToolCallMapper;
+import com.aiminilab.aitoolmarket.agent.mapper.AgentToolPreferenceMapper;
+import com.aiminilab.aitoolmarket.agent.mapper.AgentModelConfigMapper;
+import com.aiminilab.aitoolmarket.agent.metrics.AgentMetrics;
+import com.aiminilab.aitoolmarket.admin.service.BillingService;
+import com.aiminilab.aitoolmarket.admin.service.SystemSettingService;
+import com.aiminilab.aitoolmarket.agent.service.AgentModelConfigService;
+import com.aiminilab.aitoolmarket.agent.service.AgentRateLimitService;
+import com.aiminilab.aitoolmarket.agent.service.AgentFileService;
+import com.aiminilab.aitoolmarket.agent.service.AgentRunService;
+import com.aiminilab.aitoolmarket.agent.service.AgentToolDescriptorService;
+import com.aiminilab.aitoolmarket.agent.service.AgentToolPreferenceService;
+import com.aiminilab.aitoolmarket.common.dto.PageResponse;
+import com.aiminilab.aitoolmarket.common.enums.CreditSourceType;
+import com.aiminilab.aitoolmarket.common.enums.ErrorCode;
+import com.aiminilab.aitoolmarket.common.exception.BusinessException;
+import com.aiminilab.aitoolmarket.config.AppProperties;
+import com.aiminilab.aitoolmarket.credit.service.CreditService;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.net.SocketTimeoutException;
+import java.net.http.HttpTimeoutException;
+import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Arrays;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+@Service
+public class AgentRunServiceImpl implements AgentRunService {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(AgentRunServiceImpl.class);
+    private static final int FILE_CONTEXT_LIMIT = 5;
+    private static final int FILE_CHUNK_SCAN_LIMIT = 200;
+    private static final int FILE_CHUNK_CONTEXT_LIMIT = 5;
+    private static final int RECENT_TOOL_RESULT_CONTEXT_LIMIT = 5;
+    private static final int MAX_TOOL_RESULT_CONTEXT_PREVIEW_LENGTH = 800;
+    private static final int MAX_HISTORY_MESSAGE_CONTEXT_LENGTH = 12000;
+    private static final int DEFAULT_EVENT_PAGE_SIZE = 100;
+    private static final int MAX_EVENT_TEXT_LENGTH = 4000;
+    private static final int MAX_ERROR_MESSAGE_LENGTH = 4000;
+    private static final String EVENT_TEXT_TRUNCATED_SUFFIX = "... [truncated]";
+    private static final long EVENT_STREAM_TIMEOUT_MILLIS = 30 * 60 * 1000L;
+    private static final Set<String> CANCELLABLE_STATUSES = Set.of("CREATED", "RUNNING", "WAITING_USER_CONFIRMATION");
+    private static final Set<String> CONFIRMABLE_STATUSES = Set.of("WAITING_USER_CONFIRMATION");
+    private static final Set<String> TERMINAL_STATUSES = Set.of("SUCCESS", "FAILED", "CANCELLED", "TIMEOUT");
+    private static final Set<String> TOOL_CALL_TERMINAL_STATUSES = Set.of("SUCCESS", "FAILED");
+    private static final BigDecimal CREDIT_PRICE_CNY = new BigDecimal("0.01");
+    private static final BigDecimal PLATFORM_MARKUP = new BigDecimal("1.20");
+    private final Map<Long, CopyOnWriteArrayList<SseEmitter>> eventStreams = new ConcurrentHashMap<>();
+
+    private final AgentSessionMapper agentSessionMapper;
+    private final AgentMessageMapper agentMessageMapper;
+    private final AgentFileMapper agentFileMapper;
+    private final AgentFileService agentFileService;
+    private final AgentFileChunkMapper agentFileChunkMapper;
+    private final AgentContextSnapshotMapper agentContextSnapshotMapper;
+    private final AgentRunMapper agentRunMapper;
+    private final AgentRunEventMapper agentRunEventMapper;
+    private final AgentToolCallMapper agentToolCallMapper;
+    private final AgentToolPreferenceMapper agentToolPreferenceMapper;
+    private final AgentModelConfigMapper agentModelConfigMapper;
+    private final AgentPendingToolContextMapper agentPendingToolContextMapper;
+    private final AgentRateLimitService agentRateLimitService;
+    private final AgentToolDescriptorService agentToolDescriptorService;
+    private final AgentToolPreferenceService agentToolPreferenceService;
+    private final AgentModelConfigService agentModelConfigService;
+    private final AgentServiceClient agentServiceClient;
+    private final CreditService creditService;
+    private final BillingService billingService;
+    private final SystemSettingService systemSettingService;
+    private final AppProperties appProperties;
+    private final ObjectMapper objectMapper;
+    private final AgentMetrics agentMetrics;
+
+    public AgentRunServiceImpl(
+            AgentSessionMapper agentSessionMapper,
+            AgentMessageMapper agentMessageMapper,
+            AgentFileMapper agentFileMapper,
+            AgentFileService agentFileService,
+            AgentFileChunkMapper agentFileChunkMapper,
+            AgentContextSnapshotMapper agentContextSnapshotMapper,
+            AgentRunMapper agentRunMapper,
+            AgentRunEventMapper agentRunEventMapper,
+            AgentToolCallMapper agentToolCallMapper,
+            AgentToolPreferenceMapper agentToolPreferenceMapper,
+            AgentModelConfigMapper agentModelConfigMapper,
+            AgentPendingToolContextMapper agentPendingToolContextMapper,
+            AgentRateLimitService agentRateLimitService,
+            AgentToolDescriptorService agentToolDescriptorService,
+            AgentToolPreferenceService agentToolPreferenceService,
+            AgentModelConfigService agentModelConfigService,
+            AgentServiceClient agentServiceClient,
+            CreditService creditService,
+            BillingService billingService,
+            SystemSettingService systemSettingService,
+            AppProperties appProperties,
+            ObjectMapper objectMapper,
+            AgentMetrics agentMetrics
+    ) {
+        this.agentSessionMapper = agentSessionMapper;
+        this.agentMessageMapper = agentMessageMapper;
+        this.agentFileMapper = agentFileMapper;
+        this.agentFileService = agentFileService;
+        this.agentFileChunkMapper = agentFileChunkMapper;
+        this.agentContextSnapshotMapper = agentContextSnapshotMapper;
+        this.agentRunMapper = agentRunMapper;
+        this.agentRunEventMapper = agentRunEventMapper;
+        this.agentToolCallMapper = agentToolCallMapper;
+        this.agentToolPreferenceMapper = agentToolPreferenceMapper;
+        this.agentModelConfigMapper = agentModelConfigMapper;
+        this.agentPendingToolContextMapper = agentPendingToolContextMapper;
+        this.agentRateLimitService = agentRateLimitService;
+        this.agentToolDescriptorService = agentToolDescriptorService;
+        this.agentToolPreferenceService = agentToolPreferenceService;
+        this.agentModelConfigService = agentModelConfigService;
+        this.agentServiceClient = agentServiceClient;
+        this.creditService = creditService;
+        this.billingService = billingService;
+        this.systemSettingService = systemSettingService;
+        this.appProperties = appProperties;
+        this.objectMapper = objectMapper;
+        this.agentMetrics = agentMetrics;
+    }
+
+    @Override
+    @Transactional(noRollbackFor = BusinessException.class)
+    public CreateAgentMessageResponse sendMessage(Long userId, Long sessionId, CreateAgentMessageRequest request) {
+        AgentSession session = findSession(userId, sessionId);
+        if (!"ACTIVE".equals(session.getStatus())) {
+            throw new BusinessException(ErrorCode.AGENT_SESSION_NOT_FOUND, "会话不可用");
+        }
+        String clientKey = normalizeClientRequestId(request.clientRequestId());
+        if (clientKey != null) {
+            CreateAgentMessageResponse idempotent = tryIdempotentAgentRun(userId, clientKey);
+            if (idempotent != null) {
+                return idempotent;
+            }
+        }
+        agentRateLimitService.checkMessageRate(userId);
+        agentRateLimitService.checkRunRate(userId);
+        agentRateLimitService.checkActiveRunLimit(userId);
+        int creditBudget = Math.max(0, appProperties.getAgent().getDefaultCreditBudget());
+        if (creditService.account(userId).available() < creditBudget) {
+            throw new BusinessException(ErrorCode.AGENT_CREDIT_NOT_ENOUGH, "Agent 可用算力不足");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        String trimmed = request.content().trim();
+        AgentMessage message = new AgentMessage();
+        message.setSessionId(sessionId);
+        message.setUserId(userId);
+        message.setRole("USER");
+        message.setContentText(trimmed);
+        message.setStatus("ACTIVE");
+        message.setCreatedAt(now);
+        agentMessageMapper.insertMessage(message);
+
+        return executeStartRun(userId, session, message, null, clientKey, trimmed, now, request.fileIds(), request.modelConfigId());
+    }
+
+    @Override
+    @Transactional(noRollbackFor = BusinessException.class)
+    public CreateAgentMessageResponse regenerateRun(Long userId, Long runId, RegenerateAgentRunRequest request) {
+        RegenerateAgentRunRequest body = request == null ? new RegenerateAgentRunRequest(null, null) : request;
+        String clientKey = normalizeClientRequestId(body.clientRequestId());
+        if (clientKey != null) {
+            CreateAgentMessageResponse idempotent = tryIdempotentAgentRun(userId, clientKey);
+            if (idempotent != null) {
+                return idempotent;
+            }
+        }
+        AgentRun sourceRun = findRun(runId, userId);
+        if (!TERMINAL_STATUSES.contains(sourceRun.getStatus())) {
+            throw new BusinessException(ErrorCode.AGENT_RUN_NOT_REGENERATABLE, "当前运行不可重新生成");
+        }
+        AgentMessage userMessage = resolveUserMessageForRun(sourceRun);
+        if (userMessage == null) {
+            throw new BusinessException(ErrorCode.AGENT_RUN_NOT_FOUND, "无法解析该运行的用户消息");
+        }
+        if (!"ACTIVE".equals(userMessage.getStatus())) {
+            throw new BusinessException(ErrorCode.AGENT_MESSAGE_NOT_FOUND, "消息不存在或已失效");
+        }
+        AgentSession session = findSession(userId, sourceRun.getSessionId());
+        if (!"ACTIVE".equals(session.getStatus())) {
+            throw new BusinessException(ErrorCode.AGENT_SESSION_NOT_FOUND, "会话不可用");
+        }
+        agentRateLimitService.checkRunRate(userId);
+        agentRateLimitService.checkActiveRunLimit(userId);
+        int creditBudget = Math.max(0, appProperties.getAgent().getDefaultCreditBudget());
+        if (creditService.account(userId).available() < creditBudget) {
+            throw new BusinessException(ErrorCode.AGENT_CREDIT_NOT_ENOUGH, "Agent 可用算力不足");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        agentMessageMapper.supersedeMessagesAfter(sourceRun.getSessionId(), userMessage.getId(), now);
+
+        return executeStartRun(userId, session, userMessage, runId, clientKey, null, now, null, body.modelConfigId());
+    }
+
+    @Override
+    @Transactional(noRollbackFor = BusinessException.class)
+    public CreateAgentMessageResponse editRegenerateMessage(Long userId, Long sessionId, Long messageId,
+                                                           EditRegenerateAgentMessageRequest request) {
+        String clientKey = normalizeClientRequestId(request.clientRequestId());
+        if (clientKey != null) {
+            CreateAgentMessageResponse idempotent = tryIdempotentAgentRun(userId, clientKey);
+            if (idempotent != null) {
+                return idempotent;
+            }
+        }
+        AgentSession session = findSession(userId, sessionId);
+        if (!"ACTIVE".equals(session.getStatus())) {
+            throw new BusinessException(ErrorCode.AGENT_SESSION_NOT_FOUND, "会话不可用");
+        }
+        AgentMessage userMessage = agentMessageMapper.findByIdSessionAndUser(messageId, sessionId, userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.AGENT_MESSAGE_NOT_FOUND, "消息不存在"));
+        if (!"USER".equals(userMessage.getRole())) {
+            throw new BusinessException(ErrorCode.AGENT_MESSAGE_NOT_EDITABLE, "仅支持编辑用户消息");
+        }
+        if (!"ACTIVE".equals(userMessage.getStatus())) {
+            throw new BusinessException(ErrorCode.AGENT_MESSAGE_NOT_FOUND, "消息不存在或已失效");
+        }
+        String trimmed = request.content().trim();
+        if (trimmed.equals(userMessage.getContentText())) {
+            throw new BusinessException(ErrorCode.AGENT_USE_REGENERATE_PATH, "内容未变化，请使用「重新生成」接口");
+        }
+        if (agentRunMapper.countActiveRunsBySession(sessionId) > 0) {
+            throw new BusinessException(ErrorCode.AGENT_ACTIVE_RUN_EXISTS, "会话中有进行中的运行，请先等待完成或取消");
+        }
+        agentRateLimitService.checkMessageRate(userId);
+        agentRateLimitService.checkRunRate(userId);
+        agentRateLimitService.checkActiveRunLimit(userId);
+        int creditBudget = Math.max(0, appProperties.getAgent().getDefaultCreditBudget());
+        if (creditService.account(userId).available() < creditBudget) {
+            throw new BusinessException(ErrorCode.AGENT_CREDIT_NOT_ENOUGH, "Agent 可用算力不足");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        userMessage.setContentText(trimmed);
+        userMessage.setEditedAt(now);
+        agentMessageMapper.updateById(userMessage);
+        agentMessageMapper.supersedeMessagesAfter(sessionId, messageId, now);
+
+        return executeStartRun(userId, session, userMessage, null, clientKey, trimmed, now, null, request.modelConfigId());
+    }
+
+    @Override
+    public AgentRunResponse detail(Long userId, Long runId) {
+        return AgentRunResponse.from(findRun(runId, userId));
+    }
+
+    @Override
+    @Transactional
+    public AgentRunResponse cancel(Long userId, Long runId) {
+        AgentRun run = findRun(runId, userId);
+        if (!CANCELLABLE_STATUSES.contains(run.getStatus())) {
+            throw new BusinessException(ErrorCode.AGENT_RUN_NOT_CANCELLABLE, "当前 Agent 运行不可取消");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (agentRunMapper.markCancelled(runId, now) == 0) {
+            return AgentRunResponse.from(findRun(runId, userId));
+        }
+        failOpenToolCalls(runId, userId, "RUN_CANCELLED", "Agent 运行已取消", now);
+        creditService.release(userId, CreditSourceType.AGENT_RUN, runId, Math.max(0, run.getEstimatedCredits()));
+        agentRateLimitService.decrementActiveRun(userId, runId);
+        appendEventInternal(runId, userId, "run.failed", "Agent 运行已取消", "{\"status\":\"CANCELLED\"}", now);
+        agentMetrics.recordRunOutcome("CANCELLED", run.getIntent(), firstNonNull(run.getStartedAt(), run.getCreatedAt()), now);
+        cleanupEventStreams(runId);
+        return AgentRunResponse.from(findRun(runId, userId));
+    }
+
+    @Override
+    @Transactional
+    public AgentRunResponse confirmTool(Long userId, Long runId, ConfirmAgentToolRequest request) {
+        AgentRun run = findRun(runId, userId);
+        if (!CONFIRMABLE_STATUSES.contains(run.getStatus())) {
+            if ("RUNNING".equals(run.getStatus())) {
+                return AgentRunResponse.from(run);
+            }
+            throw new BusinessException(ErrorCode.AGENT_RUN_NOT_CANCELLABLE, "当前 Agent 运行不可确认工具调用");
+        }
+        if (Boolean.FALSE.equals(request.approved())) {
+            LocalDateTime now = LocalDateTime.now();
+            if (agentRunMapper.markCancelled(runId, now) == 0) {
+                return AgentRunResponse.from(findRun(runId, userId));
+            }
+            failOpenToolCalls(runId, userId, "TOOL_CONFIRMATION_REJECTED", "用户取消工具调用", now);
+            creditService.release(userId, CreditSourceType.AGENT_RUN, runId, Math.max(0, run.getEstimatedCredits()));
+            agentRateLimitService.decrementActiveRun(userId, runId);
+            appendEventInternal(runId, userId, "run.failed", "用户取消工具调用", "{\"status\":\"CANCELLED\"}", now);
+            agentMetrics.recordRunOutcome("CANCELLED", run.getIntent(), firstNonNull(run.getStartedAt(), run.getCreatedAt()), now);
+            cleanupEventStreams(runId);
+            return AgentRunResponse.from(findRun(runId, userId));
+        }
+        agentToolDescriptorService.getToolForAgent(userId, request.toolCode());
+        LocalDateTime now = LocalDateTime.now();
+        if (request.autoCallEnabled() != null) {
+            agentToolPreferenceService.update(userId, request.toolCode(), new UpdateAgentToolPreferenceRequest(request.autoCallEnabled()));
+        }
+        if (agentRunMapper.markRunningIfStatus(runId, "WAITING_USER_CONFIRMATION", now) == 0) {
+            return AgentRunResponse.from(findRun(runId, userId));
+        }
+        appendEventInternal(runId, userId, "tool.confirmed", request.toolCode(), "{\"toolCode\":\"" + request.toolCode() + "\"}", now);
+        runAfterCommit(() -> notifyAgentService(run.getId(), () -> agentServiceClient.confirmTool(run.getId(), request.toolCode())));
+        return AgentRunResponse.from(findRun(runId, userId));
+    }
+
+    @Override
+    public PageResponse<AgentRunEventResponse> events(Long userId, Long runId, Long afterEventId, Integer pageSize) {
+        findRun(runId, userId);
+        int limit = pageSize == null || pageSize < 1 ? DEFAULT_EVENT_PAGE_SIZE : Math.min(pageSize, 200);
+        List<AgentRunEventResponse> events = agentRunEventMapper.findEvents(userId, runId, afterEventId, limit)
+                .stream()
+                .map(AgentRunEventResponse::from)
+                .toList();
+        return new PageResponse<>(events, events.size(), 1, limit, events.size() == limit);
+    }
+
+    @Override
+    public SseEmitter streamEvents(Long userId, Long runId, Long afterEventId) {
+        findRun(runId, userId);
+        SseEmitter emitter = new SseEmitter(EVENT_STREAM_TIMEOUT_MILLIS);
+        CopyOnWriteArrayList<SseEmitter> emitters = eventStreams.computeIfAbsent(runId, ignored -> new CopyOnWriteArrayList<>());
+        emitters.add(emitter);
+        emitter.onCompletion(() -> removeEmitter(runId, emitter));
+        emitter.onTimeout(() -> removeEmitter(runId, emitter));
+        emitter.onError(ignored -> removeEmitter(runId, emitter));
+
+        try {
+            emitter.send(SseEmitter.event().name("connected").data("ok"));
+            List<AgentRunEventResponse> replayEvents = agentRunEventMapper.findEvents(userId, runId, afterEventId, DEFAULT_EVENT_PAGE_SIZE)
+                    .stream()
+                    .map(AgentRunEventResponse::from)
+                    .toList();
+            replayEvents.forEach(event -> sendEvent(runId, emitter, event));
+            if (replayEvents.stream().anyMatch(this::isTerminalRunEvent)) {
+                removeEmitter(runId, emitter);
+                emitter.complete();
+            }
+        } catch (IOException exception) {
+            removeEmitter(runId, emitter);
+            emitter.completeWithError(exception);
+        }
+        return emitter;
+    }
+
+    @Override
+    public InternalAgentRunContextResponse context(Long runId) {
+        AgentRun run = findRun(runId);
+        AgentMessage userMessage = agentMessageMapper.findUserMessageByRunId(runId);
+        if (userMessage == null && run.getSourceUserMessageId() != null) {
+            userMessage = agentMessageMapper.selectById(run.getSourceUserMessageId());
+        }
+        Long anchorId = run.getSourceUserMessageId();
+        if (anchorId == null && userMessage != null) {
+            anchorId = userMessage.getId();
+        }
+        List<InternalAgentMessageResponse> history;
+        if (anchorId == null) {
+            history = List.of();
+        } else {
+            history = new java.util.ArrayList<>(agentMessageMapper.findActiveHistoryBefore(run.getSessionId(), anchorId, contextHistoryLimit())
+                    .stream()
+                    .sorted(Comparator.comparingLong(AgentMessage::getId))
+                    .map(message -> new InternalAgentMessageResponse(
+                            message.getRole(),
+                            safeContextMessageText(message.getContentText(), MAX_HISTORY_MESSAGE_CONTEXT_LENGTH)
+                    ))
+                    .toList());
+            recentToolResultContext(run).ifPresent(summary ->
+                    history.add(new InternalAgentMessageResponse("system", summary))
+            );
+        }
+        List<AgentFile> readyFiles = agentFileMapper.findReadyByRun(
+                run.getUserId(),
+                run.getSessionId(),
+                run.getId(),
+                FILE_CONTEXT_LIMIT
+        );
+        Map<Long, String> filenames = readyFiles.stream()
+                .collect(java.util.stream.Collectors.toMap(AgentFile::getId, AgentFile::getOriginalFilename));
+        List<InternalAgentFileContextResponse> agentFiles = readyFiles
+                .stream()
+                .sorted((left, right) -> Long.compare(left.getId(), right.getId()))
+                .map(InternalAgentFileContextResponse::from)
+                .toList();
+        List<InternalAgentFileChunkContextResponse> agentFileChunks = retrieveRelevantFileChunks(
+                run,
+                userMessage == null ? "" : userMessage.getContentText(),
+                filenames
+        );
+        List<AgentToolDescriptorResponse> tools = agentToolDescriptorService.listAvailableToolsForUser(run.getUserId());
+        var preferences = agentToolPreferenceMapper.findByUserId(run.getUserId())
+                .stream()
+                .map(com.aiminilab.aitoolmarket.agent.dto.AgentToolPreferenceResponse::from)
+                .toList();
+        Map<String, String> settings = systemSettingService.settings();
+        String agentSystemPrompt = nonBlankOrDefault(
+                settings.get(AgentPromptSettings.SYSTEM_PROMPT_KEY),
+                AgentPromptSettings.DEFAULT_SYSTEM_PROMPT
+        );
+        String deepAgentsSystemPrompt = nonBlankOrDefault(
+                settings.get(AgentPromptSettings.DEEP_AGENTS_SYSTEM_PROMPT_KEY),
+                AgentPromptSettings.DEFAULT_DEEP_AGENTS_SYSTEM_PROMPT
+        );
+        var memorySettings = new com.aiminilab.aitoolmarket.agent.dto.AgentMemorySettingsResponse(
+                parseBooleanSetting(settings.get(AgentMemorySettings.AUTO_SAVE_ENABLED_KEY), AgentMemorySettings.DEFAULT_AUTO_SAVE_ENABLED),
+                parseIntSetting(settings.get(AgentMemorySettings.RETRIEVAL_LIMIT_KEY), AgentMemorySettings.DEFAULT_RETRIEVAL_LIMIT, 1, 20),
+                parseCsvSetting(settings.get(AgentMemorySettings.ENABLED_TYPES_KEY), AgentMemorySettings.DEFAULT_ENABLED_TYPES),
+                nonBlankOrDefault(settings.get(AgentMemorySettings.WRITE_PROMPT_KEY), AgentMemorySettings.DEFAULT_WRITE_PROMPT),
+                nonBlankOrDefault(settings.get(AgentMemorySettings.RETRIEVAL_PROMPT_KEY), AgentMemorySettings.DEFAULT_RETRIEVAL_PROMPT)
+        );
+        var routerSettings = new AgentRouterSettingsResponse(
+                parseBooleanSetting(settings.get(AgentRouterSettings.ENABLED_KEY), AgentRouterSettings.DEFAULT_ENABLED),
+                nonBlankOrDefault(settings.get(AgentRouterSettings.PROMPT_KEY), AgentRouterSettings.DEFAULT_PROMPT),
+                parseDoubleSetting(settings.get(AgentRouterSettings.MIN_CONFIDENCE_KEY), 0.7D, 0D, 1D),
+                parseBooleanSetting(settings.get(AgentRouterSettings.FALLBACK_TO_RULES_KEY), AgentRouterSettings.DEFAULT_FALLBACK_TO_RULES)
+        );
+        InternalPendingToolContextResponse pendingToolContextResponse = null;
+        AgentPendingToolContext pendingCtx = agentPendingToolContextMapper.findActiveByRunId(runId);
+        if (pendingCtx != null) {
+            pendingToolContextResponse = new InternalPendingToolContextResponse(
+                    pendingCtx.getId(),
+                    pendingCtx.getRunId(),
+                    pendingCtx.getSessionId(),
+                    pendingCtx.getUserId(),
+                    pendingCtx.getSelectedToolCode(),
+                    pendingCtx.getCandidateToolCodesJson(),
+                    pendingCtx.getCollectedArgumentsJson(),
+                    pendingCtx.getMissingArgumentsJson(),
+                    pendingCtx.getClarifyingQuestion(),
+                    pendingCtx.getConfirmationRequired(),
+                    pendingCtx.getStatus()
+            );
+        }
+        return new InternalAgentRunContextResponse(
+                run.getId(),
+                run.getSessionId(),
+                findSession(run.getUserId(), run.getSessionId()).getWorkspaceId(),
+                run.getUserId(),
+                run.getStatus(),
+                userMessage == null ? "" : userMessage.getContentText(),
+                history,
+                agentFiles,
+                agentFileChunks,
+                tools,
+                preferences,
+                run.getEstimatedCredits(),
+                com.aiminilab.aitoolmarket.agent.dto.AgentContextWindowResponse.from(
+                        agentContextSnapshotMapper.findLatestByRunId(runId)
+                ),
+                resolveModelConfigForRun(run),
+                agentSystemPrompt,
+                deepAgentsSystemPrompt,
+                memorySettings,
+                routerSettings,
+                pendingToolContextResponse
+        );
+    }
+
+    private String nonBlankOrDefault(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
+    }
+
+    private boolean parseBooleanSetting(String value, boolean fallback) {
+        if (value == null || value.isBlank()) {
+            return fallback;
+        }
+        String normalized = value.trim().toLowerCase(java.util.Locale.ROOT);
+        if ("true".equals(normalized) || "1".equals(normalized) || "yes".equals(normalized) || "on".equals(normalized)) {
+            return true;
+        }
+        if ("false".equals(normalized) || "0".equals(normalized) || "no".equals(normalized) || "off".equals(normalized)) {
+            return false;
+        }
+        return fallback;
+    }
+
+    private int parseIntSetting(String value, int fallback, int min, int max) {
+        if (value == null || value.isBlank()) {
+            return fallback;
+        }
+        try {
+            int parsed = Integer.parseInt(value.trim());
+            return Math.max(min, Math.min(max, parsed));
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    private double parseDoubleSetting(String value, double fallback, double min, double max) {
+        if (value == null || value.isBlank()) {
+            return fallback;
+        }
+        try {
+            double parsed = Double.parseDouble(value.trim());
+            return Math.max(min, Math.min(max, parsed));
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    private List<String> parseCsvSetting(String value, String fallback) {
+        String source = value == null || value.isBlank() ? fallback : value;
+        return Arrays.stream(source.split(","))
+                .map(String::trim)
+                .filter(item -> !item.isBlank())
+                .distinct()
+                .toList();
+    }
+
+    private List<InternalAgentFileChunkContextResponse> retrieveRelevantFileChunks(
+            AgentRun run,
+            String query,
+            Map<Long, String> filenames
+    ) {
+        List<AgentFileChunk> chunks = agentFileChunkMapper.findReadyByRun(
+                        run.getUserId(),
+                        run.getSessionId(),
+                        run.getId(),
+                        FILE_CHUNK_SCAN_LIMIT
+                );
+        if (chunks.isEmpty()) {
+            return List.of();
+        }
+        List<String> queryTerms = tokenize(query);
+        List<ScoredFileChunk> scored = chunks.stream()
+                .map(chunk -> new ScoredFileChunk(chunk, scoreChunk(query, queryTerms, chunk)))
+                .filter(chunk -> chunk.score() > 0)
+                .sorted(Comparator.comparingInt(ScoredFileChunk::score).reversed()
+                        .thenComparing(chunk -> chunk.chunk().getFileId(), Comparator.reverseOrder())
+                        .thenComparing(chunk -> chunk.chunk().getChunkIndex()))
+                .limit(FILE_CHUNK_CONTEXT_LIMIT)
+                .toList();
+        if (scored.isEmpty()) {
+            scored = chunks.stream()
+                    .limit(FILE_CHUNK_CONTEXT_LIMIT)
+                    .map(chunk -> new ScoredFileChunk(chunk, 0))
+                    .toList();
+        }
+        return scored.stream()
+                .map(scoredChunk -> {
+                    AgentFileChunk chunk = scoredChunk.chunk();
+                    return new InternalAgentFileChunkContextResponse(
+                            chunk.getId(),
+                            chunk.getFileId(),
+                            filenames.getOrDefault(chunk.getFileId(), ""),
+                            chunk.getChunkIndex(),
+                            chunk.getContentText(),
+                            chunk.getMetadataJson(),
+                            scoredChunk.score()
+                    );
+                })
+                .toList();
+    }
+
+    private int scoreChunk(String query, List<String> queryTerms, AgentFileChunk chunk) {
+        String content = chunk.getContentText() == null ? "" : chunk.getContentText().toLowerCase();
+        int score = 0;
+        String normalizedQuery = query == null ? "" : query.toLowerCase().trim();
+        if (!normalizedQuery.isEmpty() && content.contains(normalizedQuery)) {
+            score += 5;
+        }
+        for (String term : queryTerms) {
+            if (content.contains(term)) {
+                score += 2;
+            }
+        }
+        return score;
+    }
+
+    private List<String> tokenize(String query) {
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(query.toLowerCase().split("[^\\p{IsAlphabetic}\\p{IsDigit}]+"))
+                .map(String::trim)
+                .filter(value -> value.length() >= 3)
+                .distinct()
+                .toList();
+    }
+
+    private record ScoredFileChunk(AgentFileChunk chunk, int score) {
+    }
+
+    @Override
+    @Transactional
+    public AgentRunEventResponse appendEvent(Long runId, CreateAgentRunEventRequest request) {
+        AgentRun run = findRun(runId);
+        LocalDateTime now = LocalDateTime.now();
+        if ("tool.confirmation_required".equals(request.eventType())) {
+            agentRunMapper.markWaitingForConfirmationIfStatus(runId, "RUNNING", now);
+        }
+        return AgentRunEventResponse.from(appendEventInternal(
+                runId,
+                run.getUserId(),
+                request.eventType(),
+                request.eventText(),
+                toJson(request.eventJson()),
+                now
+        ));
+    }
+
+    @Override
+    @Transactional
+    public AgentToolCallResponse createToolCall(Long runId, CreateAgentToolCallRequest request) {
+        AgentRun run = findRun(runId);
+        if (!"RUNNING".equals(run.getStatus())) {
+            throw new BusinessException(ErrorCode.AGENT_RUN_NOT_CANCELLABLE, "当前 Agent 运行不可创建工具调用");
+        }
+        agentToolDescriptorService.getToolForAgent(run.getUserId(), request.toolCode());
+        AgentToolCall existing = agentToolCallMapper.selectLatestByRunIdAndToolCode(runId, request.toolCode());
+        if (existing != null) {
+            return AgentToolCallResponse.from(existing);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        AgentToolCall call = new AgentToolCall();
+        call.setRunId(runId);
+        call.setUserId(run.getUserId());
+        call.setToolCode(request.toolCode());
+        call.setStatus("RUNNING");
+        call.setArgumentsJson(toJsonOrEmpty(request.argumentsJson()));
+        call.setStartedAt(now);
+        call.setCreatedAt(now);
+        agentToolCallMapper.insertToolCall(call);
+        appendEventInternal(runId, run.getUserId(), "tool.started", "工具调用已开始", toolEventJson(call), now);
+        return AgentToolCallResponse.from(call);
+    }
+
+    @Override
+    @Transactional
+    public AgentToolCallResponse bindToolCallTask(Long toolCallId, BindAgentToolCallTaskRequest request) {
+        AgentToolCall call = findToolCall(toolCallId);
+        if (call.getTaskId() != null) {
+            if (Objects.equals(call.getTaskId(), request.taskId())) {
+                return AgentToolCallResponse.from(call);
+            }
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "Agent tool call already bound to another task");
+        }
+        if (!"RUNNING".equals(call.getStatus())) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "Only running Agent tool calls can bind task");
+        }
+        int updated = agentToolCallMapper.bindTaskId(toolCallId, request.taskId());
+        if (updated == 0) {
+            AgentToolCall current = findToolCall(toolCallId);
+            if (Objects.equals(current.getTaskId(), request.taskId())) {
+                return AgentToolCallResponse.from(current);
+            }
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "Agent tool call cannot bind task");
+        }
+        return AgentToolCallResponse.from(findToolCall(toolCallId));
+    }
+
+    @Override
+    @Transactional
+    public AgentToolCallResponse completeToolCall(Long toolCallId, CompleteAgentToolCallRequest request) {
+        AgentToolCall call = findToolCall(toolCallId);
+        if (TOOL_CALL_TERMINAL_STATUSES.contains(call.getStatus())) {
+            return AgentToolCallResponse.from(call);
+        }
+        AgentRun run = findRun(call.getRunId());
+        if (TERMINAL_STATUSES.contains(run.getStatus())) {
+            agentToolCallMapper.markFailed(toolCallId, "RUN_ALREADY_TERMINATED", "Agent 运行已结束", LocalDateTime.now());
+            return AgentToolCallResponse.from(findToolCall(toolCallId));
+        }
+        LocalDateTime now = LocalDateTime.now();
+        agentToolCallMapper.markSuccess(toolCallId, toJson(request.resultJson()), now);
+        appendEventInternal(
+                call.getRunId(),
+                call.getUserId(),
+                "tool.finished",
+                "工具调用已完成",
+                toJson(toolFinishedEventJson(call, "SUCCESS", request.resultJson(), null, null)),
+                now
+        );
+        agentMetrics.recordToolCallOutcome(call.getToolCode(), "SUCCESS", firstNonNull(call.getStartedAt(), call.getCreatedAt()), now);
+        return AgentToolCallResponse.from(findToolCall(toolCallId));
+    }
+
+    @Override
+    @Transactional
+    public AgentToolCallResponse failToolCall(Long toolCallId, FailAgentToolCallRequest request) {
+        AgentToolCall call = findToolCall(toolCallId);
+        if (TOOL_CALL_TERMINAL_STATUSES.contains(call.getStatus())) {
+            return AgentToolCallResponse.from(call);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        String errorMessage = errorMessagePreview(request.errorMessage());
+        agentToolCallMapper.markFailed(toolCallId, request.errorCode(), errorMessage, now);
+        appendEventInternal(
+                call.getRunId(),
+                call.getUserId(),
+                "tool.finished",
+                errorMessage,
+                toJson(toolFinishedEventJson(call, "FAILED", null, request.errorCode(), errorMessage)),
+                now
+        );
+        agentMetrics.recordToolCallOutcome(call.getToolCode(), "FAILED", firstNonNull(call.getStartedAt(), call.getCreatedAt()), now);
+        return AgentToolCallResponse.from(findToolCall(toolCallId));
+    }
+
+    @Override
+    @Transactional
+    public AgentRunResponse upsertStreamingAnswer(Long runId, UpsertStreamingAgentAnswerRequest request) {
+        AgentRun run = findRun(runId);
+        if (TERMINAL_STATUSES.contains(run.getStatus())) {
+            return AgentRunResponse.from(run);
+        }
+        String contentText = request.contentText() == null ? "" : request.contentText().trim();
+        if (contentText.isEmpty()) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "流式正文不能为空");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        AgentMessage assistant = agentMessageMapper.findActiveAssistantByRunId(runId);
+        if (assistant == null) {
+            assistant = new AgentMessage();
+            assistant.setSessionId(run.getSessionId());
+            assistant.setUserId(run.getUserId());
+            assistant.setRole("ASSISTANT");
+            assistant.setContentText(contentText);
+            assistant.setRunId(runId);
+            assistant.setStatus("ACTIVE");
+            assistant.setSupersededAt(null);
+            assistant.setCreatedAt(now);
+            agentMessageMapper.insertMessage(assistant);
+        } else {
+            agentMessageMapper.updateContentText(assistant.getId(), contentText, null);
+        }
+        agentSessionMapper.touch(run.getSessionId(), now);
+        return AgentRunResponse.from(findRun(runId));
+    }
+
+    @Override
+    @Transactional
+    public AgentRunResponse completeRun(Long runId, CompleteAgentRunRequest request) {
+        AgentRun run = findRun(runId);
+        if (TERMINAL_STATUSES.contains(run.getStatus())) {
+            return AgentRunResponse.from(run);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        AgentMessage assistant = agentMessageMapper.findActiveAssistantByRunId(runId);
+        AgentModelConfig modelConfig = resolveModelConfigEntityForRun(run);
+        int estimatedCredits = run.getEstimatedCredits() == null ? 0 : Math.max(0, run.getEstimatedCredits());
+        int consumedCredits = resolveConsumedCredits(request.consumedCredits(), request.promptTokens(), request.completionTokens(), modelConfig, estimatedCredits);
+        if (agentRunMapper.markSuccess(runId, request.intent(), request.modelProviderCode(), request.modelName(), consumedCredits, now) == 0) {
+            return AgentRunResponse.from(findRun(runId));
+        }
+        if (assistant == null) {
+            assistant = new AgentMessage();
+            assistant.setSessionId(run.getSessionId());
+            assistant.setUserId(run.getUserId());
+            assistant.setRole("ASSISTANT");
+            assistant.setContentText(request.finalAnswer());
+            assistant.setRunId(runId);
+            assistant.setStatus("ACTIVE");
+            assistant.setSupersededAt(null);
+            assistant.setCreatedAt(now);
+            agentMessageMapper.insertMessage(assistant);
+        } else {
+            agentMessageMapper.updateContentText(assistant.getId(), request.finalAnswer(), null);
+        }
+        creditService.settle(run.getUserId(), CreditSourceType.AGENT_RUN, runId, consumedCredits);
+        creditService.release(run.getUserId(), CreditSourceType.AGENT_RUN, runId, estimatedCredits - consumedCredits);
+        billingService.recordUsage("AGENT_RUN", runId, run.getUserId(), modelConfig,
+                request.promptTokens(), request.completionTokens(), null, consumedCredits);
+        appendEventInternal(runId, run.getUserId(), "run.completed", "Agent 运行已完成", null, now);
+        agentSessionMapper.touch(run.getSessionId(), now);
+        agentRateLimitService.decrementActiveRun(run.getUserId(), runId);
+        agentPendingToolContextMapper.expireByRunId(runId);
+        agentMetrics.recordRunOutcome("SUCCESS", request.intent(), firstNonNull(run.getStartedAt(), run.getCreatedAt()), now);
+        cleanupEventStreams(runId);
+        return AgentRunResponse.from(findRun(runId));
+    }
+
+    private void failOpenToolCalls(Long runId, Long userId, String errorCode, String errorMessage, LocalDateTime now) {
+        String limitedErrorMessage = errorMessagePreview(errorMessage);
+        agentToolCallMapper.findByRunId(runId)
+                .stream()
+                .filter(call -> !TOOL_CALL_TERMINAL_STATUSES.contains(call.getStatus()))
+                .forEach(call -> {
+                    agentToolCallMapper.markFailed(call.getId(), errorCode, limitedErrorMessage, now);
+                    appendEventInternal(
+                            runId,
+                            userId,
+                            "tool.finished",
+                            limitedErrorMessage,
+                            toJson(toolFinishedEventJson(call, "FAILED", null, errorCode, limitedErrorMessage)),
+                            now
+                    );
+                    agentMetrics.recordToolCallOutcome(call.getToolCode(), "FAILED", firstNonNull(call.getStartedAt(), call.getCreatedAt()), now);
+                });
+    }
+
+    private int resolveConsumedCredits(Integer reportedCredits,
+                                       Integer promptTokens,
+                                       Integer completionTokens,
+                                       AgentModelConfig modelConfig,
+                                       int estimatedCredits) {
+        int reported = reportedCredits == null ? 0 : Math.max(0, reportedCredits);
+        int priced = tokenPricedCredits(promptTokens, completionTokens, modelConfig);
+        int resolved = Math.max(reported, priced);
+        return Math.max(0, Math.min(resolved, Math.max(0, estimatedCredits)));
+    }
+
+    private int tokenPricedCredits(Integer promptTokens, Integer completionTokens, AgentModelConfig modelConfig) {
+        if (modelConfig == null) {
+            return 0;
+        }
+        int prompt = promptTokens == null ? 0 : Math.max(0, promptTokens);
+        int completion = completionTokens == null ? 0 : Math.max(0, completionTokens);
+        if (prompt == 0 && completion == 0) {
+            return 0;
+        }
+        BigDecimal inputCost = tokenCost(prompt, modelConfig.getInputTokenPricePer1m());
+        BigDecimal outputCost = tokenCost(completion, modelConfig.getOutputTokenPricePer1m());
+        BigDecimal customerCharge = inputCost.add(outputCost).multiply(PLATFORM_MARKUP);
+        if (customerCharge.compareTo(BigDecimal.ZERO) <= 0) {
+            return 0;
+        }
+        return customerCharge.divide(CREDIT_PRICE_CNY, 0, RoundingMode.CEILING).intValue();
+    }
+
+    private BigDecimal tokenCost(int tokens, BigDecimal pricePer1m) {
+        if (tokens <= 0 || pricePer1m == null || pricePer1m.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ZERO;
+        }
+        return pricePer1m.multiply(BigDecimal.valueOf(tokens))
+                .divide(BigDecimal.valueOf(1_000_000), 8, RoundingMode.HALF_UP);
+    }
+
+    @Override
+    @Transactional
+    public AgentRunResponse failRun(Long runId, FailAgentRunRequest request) {
+        AgentRun run = findRun(runId);
+        if (TERMINAL_STATUSES.contains(run.getStatus())) {
+            return AgentRunResponse.from(run);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        AgentModelConfig modelConfig = resolveModelConfigEntityForRun(run);
+        int estimatedCredits = run.getEstimatedCredits() == null ? 0 : Math.max(0, run.getEstimatedCredits());
+        int consumedCredits = resolveConsumedCredits(request.consumedCredits(), request.promptTokens(), request.completionTokens(), modelConfig, estimatedCredits);
+        String errorMessage = errorMessagePreview(request.errorMessage());
+        if (agentRunMapper.markFailedWithConsumedCredits(runId, request.errorCode(), errorMessage, consumedCredits, now) == 0) {
+            return AgentRunResponse.from(findRun(runId));
+        }
+        failOpenToolCalls(runId, run.getUserId(), request.errorCode(), errorMessage, now);
+        if (consumedCredits > 0) {
+            creditService.settle(run.getUserId(), CreditSourceType.AGENT_RUN, runId, consumedCredits);
+        }
+        creditService.release(run.getUserId(), CreditSourceType.AGENT_RUN, runId, estimatedCredits - consumedCredits);
+        billingService.recordUsage("AGENT_RUN", runId, run.getUserId(), modelConfig,
+                request.promptTokens(), request.completionTokens(), null, consumedCredits);
+        appendEventInternal(
+                runId,
+                run.getUserId(),
+                "run.failed",
+                errorMessage,
+                toJson(new FailAgentRunRequest(
+                        request.errorCode(),
+                        errorMessage,
+                        request.consumedCredits(),
+                        request.promptTokens(),
+                        request.completionTokens()
+                )),
+                now
+        );
+        agentRateLimitService.decrementActiveRun(run.getUserId(), runId);
+        agentPendingToolContextMapper.expireByRunId(runId);
+        agentMetrics.recordRunOutcome("FAILED", run.getIntent(), firstNonNull(run.getStartedAt(), run.getCreatedAt()), now);
+        cleanupEventStreams(runId);
+        return AgentRunResponse.from(findRun(runId));
+    }
+
+    private CreateAgentMessageResponse executeStartRun(Long userId,
+                                                       AgentSession session,
+                                                       AgentMessage userMessage,
+                                                       Long parentRunId,
+                                                       String clientRequestId,
+                                                       String sessionTitleContentHint,
+                                                       LocalDateTime now,
+                                                       List<Long> fileIds,
+                                                       Long requestedModelConfigId) {
+        Long sessionId = session.getId();
+        int creditBudget = Math.max(0, appProperties.getAgent().getDefaultCreditBudget());
+
+        AgentRun run = new AgentRun();
+        run.setSessionId(sessionId);
+        run.setUserId(userId);
+        run.setStatus("CREATED");
+        run.setEstimatedCredits(creditBudget);
+        run.setConsumedCredits(0);
+        run.setCreatedAt(now);
+        run.setUpdatedAt(now);
+        run.setParentRunId(parentRunId);
+        run.setSourceUserMessageId(userMessage.getId());
+        run.setClientRequestId(clientRequestId);
+        agentRunMapper.insertRun(run);
+
+        userMessage.setRunId(run.getId());
+        agentMessageMapper.updateById(userMessage);
+
+        if (parentRunId != null) {
+            agentFileMapper.reattachFilesFromRun(userId, sessionId, parentRunId, run.getId(), now);
+        } else {
+            agentFileService.attachPendingFilesToRun(userId, sessionId, run.getId(), fileIds);
+        }
+
+        ModelConnectivityCheck connectivity = checkModelConnectivity(requestedModelConfigId);
+        run.setModelConfigId(connectivity.config().id());
+        run.setModelProviderCode(connectivity.config().provider());
+        run.setModelName(connectivity.config().modelName());
+        agentRunMapper.updateModel(
+                run.getId(),
+                connectivity.config().id(),
+                connectivity.config().provider(),
+                connectivity.config().modelName(),
+                now
+        );
+        if (!connectivity.success()) {
+            String errorMessage = errorMessagePreview(messageOrDefault(connectivity.message(), "Agent model connectivity check failed"));
+            agentRunMapper.markFailed(run.getId(), "MODEL_CALL_FAILED", errorMessage, now);
+            appendEventInternal(
+                    run.getId(),
+                    userId,
+                    "model.preflight_failed",
+                    errorMessage,
+                    toJson(Map.of(
+                            "provider", connectivity.config().provider(),
+                            "modelName", connectivity.config().modelName(),
+                            "message", errorMessage
+                    )),
+                    now
+            );
+            agentSessionMapper.touch(sessionId, now);
+            throw new BusinessException(ErrorCode.MODEL_CALL_FAILED, errorMessage);
+        }
+
+        AgentContextSnapshot snapshot = createContextSnapshot(run, session, userMessage, connectivity.config(), now);
+        run.setContextSnapshotId(snapshot.getId());
+        agentRunMapper.updateContextSnapshot(run.getId(), snapshot.getId(), now);
+
+        creditService.freeze(userId, CreditSourceType.AGENT_RUN, run.getId(), creditBudget);
+        agentRunMapper.markRunning(run.getId(), now);
+        agentRateLimitService.incrementActiveRun(userId, run.getId());
+        appendEventInternal(run.getId(), userId, "run.started", "Agent 已开始处理", null, now);
+        agentSessionMapper.touch(sessionId, now);
+        if (sessionTitleContentHint != null && !sessionTitleContentHint.isBlank()) {
+            autoUpdateSessionTitle(session, sessionTitleContentHint, now);
+        }
+
+        Long executeRunId = run.getId();
+        runAfterCommit(() -> notifyAgentService(executeRunId, () -> agentServiceClient.executeRun(executeRunId)));
+        return new CreateAgentMessageResponse(sessionId, userMessage.getId(), run.getId(), "RUNNING");
+    }
+
+    private AgentContextSnapshot createContextSnapshot(AgentRun run,
+                                                       AgentSession session,
+                                                       AgentMessage userMessage,
+                                                       InternalAgentModelConfigResponse modelConfig,
+                                                       LocalDateTime now) {
+        Long anchorId = run.getSourceUserMessageId() == null ? userMessage.getId() : run.getSourceUserMessageId();
+        int maxHistoryMessages = contextHistoryLimit();
+        List<AgentMessage> history = agentMessageMapper.findActiveHistoryBefore(run.getSessionId(), anchorId, maxHistoryMessages)
+                .stream()
+                .sorted(Comparator.comparingLong(AgentMessage::getId))
+                .toList();
+        List<AgentFile> readyFiles = agentFileMapper.findReadyByRun(
+                run.getUserId(),
+                run.getSessionId(),
+                run.getId(),
+                FILE_CONTEXT_LIMIT
+        );
+        Map<Long, String> filenames = readyFiles.stream()
+                .collect(java.util.stream.Collectors.toMap(AgentFile::getId, AgentFile::getOriginalFilename));
+        List<InternalAgentFileChunkContextResponse> fileChunks = retrieveRelevantFileChunks(
+                run,
+                userMessage == null ? "" : userMessage.getContentText(),
+                filenames
+        );
+        int estimatedTokens = estimateTokens(userMessage == null ? "" : userMessage.getContentText());
+        for (AgentMessage message : history) {
+            estimatedTokens += estimateTokens(message.getContentText());
+        }
+        for (InternalAgentFileChunkContextResponse chunk : fileChunks) {
+            estimatedTokens += estimateTokens(chunk.contentText());
+        }
+
+        var snapshotPayload = new java.util.LinkedHashMap<String, Object>();
+        snapshotPayload.put("version", 1);
+        snapshotPayload.put("strategy", "recent_history_plus_run_files");
+        snapshotPayload.put("runId", run.getId());
+        snapshotPayload.put("sessionId", run.getSessionId());
+        snapshotPayload.put("workspaceId", session.getWorkspaceId());
+        snapshotPayload.put("sourceUserMessageId", run.getSourceUserMessageId());
+        snapshotPayload.put("modelConfig", Map.of(
+                "id", modelConfig.id() == null ? 0 : modelConfig.id(),
+                "provider", modelConfig.provider(),
+                "modelName", modelConfig.modelName(),
+                "enabled", modelConfig.enabled()
+        ));
+        snapshotPayload.put("limits", Map.of(
+                "maxHistoryMessages", maxHistoryMessages,
+                "fileContextLimit", FILE_CONTEXT_LIMIT,
+                "fileChunkContextLimit", FILE_CHUNK_CONTEXT_LIMIT
+        ));
+        snapshotPayload.put("includedHistory", history.stream()
+                .map(message -> Map.of(
+                        "role", message.getRole(),
+                        "chars", message.getContentText() == null ? 0 : message.getContentText().length(),
+                        "preview", preview(message.getContentText(), 120)
+                ))
+                .toList());
+        snapshotPayload.put("includedFiles", readyFiles.stream()
+                .map(file -> Map.of(
+                        "id", file.getId(),
+                        "filename", file.getOriginalFilename(),
+                        "status", file.getStatus()
+                ))
+                .toList());
+        snapshotPayload.put("includedFileChunks", fileChunks.stream()
+                .map(chunk -> Map.of(
+                        "id", chunk.id(),
+                        "fileId", chunk.fileId(),
+                        "filename", chunk.originalFilename(),
+                        "chunkIndex", chunk.chunkIndex(),
+                        "score", chunk.score()
+                ))
+                .toList());
+
+        AgentContextSnapshot snapshot = new AgentContextSnapshot();
+        snapshot.setRunId(run.getId());
+        snapshot.setSessionId(run.getSessionId());
+        snapshot.setUserId(run.getUserId());
+        snapshot.setWorkspaceId(session.getWorkspaceId());
+        snapshot.setModelConfigId(modelConfig.id());
+        snapshot.setModelProviderCode(modelConfig.provider());
+        snapshot.setModelName(modelConfig.modelName());
+        snapshot.setStrategy("recent_history_plus_run_files");
+        snapshot.setMaxHistoryMessages(maxHistoryMessages);
+        snapshot.setHistoryMessageCount(history.size());
+        snapshot.setFileCount(readyFiles.size());
+        snapshot.setFileChunkCount(fileChunks.size());
+        snapshot.setMemoryItemCount(0);
+        snapshot.setEstimatedInputTokens(estimatedTokens);
+        snapshot.setSnapshotJson(toJson(snapshotPayload));
+        snapshot.setCreatedAt(now);
+        agentContextSnapshotMapper.insertSnapshot(snapshot);
+        return snapshot;
+    }
+
+    private int contextHistoryLimit() {
+        return Math.max(1, appProperties.getAgent().getMaxHistoryMessages());
+    }
+
+    private InternalAgentModelConfigResponse resolveModelConfigForRun(AgentRun run) {
+        AgentModelConfig config = resolveModelConfigEntityForRun(run);
+        if (config != null) {
+            return InternalAgentModelConfigResponse.from(config);
+        }
+        return agentModelConfigService.internalGet();
+    }
+
+    private Optional<String> recentToolResultContext(AgentRun run) {
+        List<AgentToolCall> calls = agentToolCallMapper.findRecentSuccessfulBeforeRun(
+                run.getUserId(),
+                run.getSessionId(),
+                run.getId(),
+                RECENT_TOOL_RESULT_CONTEXT_LIMIT
+        );
+        if (calls.isEmpty()) {
+            return Optional.empty();
+        }
+        List<String> lines = new java.util.ArrayList<>();
+        for (AgentToolCall call : calls) {
+            lines.add(formatToolResultMemoryLine(call));
+        }
+        return Optional.of(
+                "近期工具结果摘要（短期记忆；用户追问刚刚用了什么、结果在哪、能否继续修改时优先使用；不要因此再次调用工具）：\n"
+                        + String.join("\n", lines)
+        );
+    }
+
+    private String formatToolResultMemoryLine(AgentToolCall call) {
+        JsonNode result = parseJsonNode(call.getResultJson());
+        String resourceType = firstText(result.at("/data/resourceType"), result.path("resourceType"));
+        String contentText = firstText(
+                result.at("/data/contentText"),
+                result.path("contentText"),
+                result.path("resultSummary"),
+                result.path("summary")
+        );
+        String mediaUrls = extractMediaUrls(contentText);
+        StringBuilder line = new StringBuilder("- ");
+        line.append("toolCode=").append(nonBlankOrDefault(call.getToolCode(), "unknown"));
+        if (call.getTaskId() != null) {
+            line.append("; taskId=").append(call.getTaskId());
+        }
+        line.append("; status=").append(nonBlankOrDefault(call.getStatus(), "UNKNOWN"));
+        if (resourceType != null && !resourceType.isBlank()) {
+            line.append("; resourceType=").append(resourceType);
+        }
+        if (mediaUrls != null && !mediaUrls.isBlank()) {
+            line.append("; mediaUrls=").append(mediaUrls);
+        }
+        if (contentText != null && !contentText.isBlank()) {
+            line.append("; resultPreview=").append(toolResultContextPreview(contentText));
+        }
+        return line.toString();
+    }
+
+    private String toolResultContextPreview(String contentText) {
+        if (contentText == null || contentText.isBlank()) {
+            return "";
+        }
+        String sanitized = stripInlineMediaPayloads(contentText);
+        sanitized = sanitized.replaceAll("\\s+", " ").trim();
+        if (sanitized.length() <= MAX_TOOL_RESULT_CONTEXT_PREVIEW_LENGTH) {
+            return sanitized;
+        }
+        int contentLength = Math.max(0, MAX_TOOL_RESULT_CONTEXT_PREVIEW_LENGTH - EVENT_TEXT_TRUNCATED_SUFFIX.length());
+        return sanitized.substring(0, contentLength) + EVENT_TEXT_TRUNCATED_SUFFIX;
+    }
+
+    private String safeContextMessageText(String contentText, int maxLength) {
+        if (contentText == null || contentText.isBlank()) {
+            return contentText;
+        }
+        String sanitized = stripInlineMediaPayloads(contentText);
+        if (sanitized.length() <= maxLength) {
+            return sanitized;
+        }
+        int contentLength = Math.max(0, maxLength - EVENT_TEXT_TRUNCATED_SUFFIX.length());
+        return sanitized.substring(0, contentLength) + EVENT_TEXT_TRUNCATED_SUFFIX;
+    }
+
+    private String stripInlineMediaPayloads(String contentText) {
+        String sanitized = contentText.replaceAll(
+                "(?i)data:[^\\s\\\"']+;base64,[A-Za-z0-9+/=\\r\\n]+",
+                "[inline-media-base64-omitted]"
+        );
+        return sanitized.replaceAll(
+                "(?i)\\\"b64_json\\\"\\s*:\\s*\\\"[A-Za-z0-9+/=\\r\\n]+\\\"",
+                "\\\"b64_json\\\":\\\"[inline-media-base64-omitted]\\\""
+        );
+    }
+
+    private JsonNode parseJsonNode(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return objectMapper.createObjectNode();
+        }
+        try {
+            JsonNode node = objectMapper.readTree(raw);
+            if (node.isTextual()) {
+                return objectMapper.readTree(node.asText());
+            }
+            return node;
+        } catch (Exception ignored) {
+            return objectMapper.createObjectNode();
+        }
+    }
+
+    private String firstText(JsonNode... nodes) {
+        for (JsonNode node : nodes) {
+            if (node != null && !node.isMissingNode() && !node.isNull()) {
+                String text = node.asText("");
+                if (!text.isBlank()) {
+                    return text;
+                }
+            }
+        }
+        return "";
+    }
+
+    private String extractMediaUrls(String contentText) {
+        if (contentText == null || contentText.isBlank()) {
+            return "";
+        }
+        List<String> urls = new java.util.ArrayList<>();
+        try {
+            collectMediaUrls(objectMapper.readTree(contentText), urls);
+        } catch (Exception ignored) {
+            java.util.regex.Matcher matcher = java.util.regex.Pattern
+                    .compile("https?://\\S+")
+                    .matcher(contentText);
+            while (matcher.find() && urls.size() < 6) {
+                urls.add(matcher.group().replaceAll("[\\])},，。]+$", ""));
+            }
+        }
+        return String.join(",", urls);
+    }
+
+    private void collectMediaUrls(JsonNode node, List<String> urls) {
+        if (node == null || urls.size() >= 6) {
+            return;
+        }
+        if (node.isTextual()) {
+            String value = node.asText("");
+            if (value.startsWith("http://") || value.startsWith("https://") || value.startsWith("/generated/")) {
+                urls.add(value);
+            }
+            return;
+        }
+        if (node.isArray()) {
+            node.forEach(item -> collectMediaUrls(item, urls));
+            return;
+        }
+        if (node.isObject()) {
+            node.fields().forEachRemaining(entry -> {
+                String key = entry.getKey().toLowerCase();
+                if (key.contains("url") || key.contains("image") || key.contains("video") || key.contains("audio")) {
+                    collectMediaUrls(entry.getValue(), urls);
+                }
+            });
+        }
+    }
+
+    private AgentModelConfig resolveModelConfigEntityForRun(AgentRun run) {
+        if (run.getModelConfigId() != null) {
+            var config = agentModelConfigMapper.findActiveById(run.getModelConfigId());
+            if (config != null) {
+                return config;
+            }
+        }
+        var agentConfigs = agentModelConfigMapper.findAgentEnabled();
+        return agentConfigs.isEmpty() ? agentModelConfigMapper.findLatest() : agentConfigs.get(0);
+    }
+
+    private int estimateTokens(String content) {
+        if (content == null || content.isBlank()) {
+            return 0;
+        }
+        return Math.max(1, (content.length() + 3) / 4);
+    }
+
+    private String preview(String content, int maxChars) {
+        if (content == null || content.isBlank()) {
+            return "";
+        }
+        String compact = content.replaceAll("\\s+", " ").trim();
+        return compact.length() <= maxChars ? compact : compact.substring(0, maxChars);
+    }
+
+    private String normalizeClientRequestId(String clientRequestId) {
+        if (clientRequestId == null) {
+            return null;
+        }
+        String trimmed = clientRequestId.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private CreateAgentMessageResponse tryIdempotentAgentRun(Long userId, String clientRequestId) {
+        Optional<AgentRun> existing = agentRunMapper.findByUserIdAndClientRequestId(userId, clientRequestId);
+        if (existing.isEmpty()) {
+            return null;
+        }
+        AgentRun run = existing.get();
+        Long messageId = run.getSourceUserMessageId();
+        if (messageId == null) {
+            AgentMessage linked = agentMessageMapper.findUserMessageByRunId(run.getId());
+            messageId = linked == null ? null : linked.getId();
+        }
+        if (messageId == null) {
+            return null;
+        }
+        return new CreateAgentMessageResponse(run.getSessionId(), messageId, run.getId(), mapRunStatusForClient(run.getStatus()));
+    }
+
+    private String mapRunStatusForClient(String status) {
+        if ("CREATED".equals(status)) {
+            return "RUNNING";
+        }
+        return status;
+    }
+
+    private AgentMessage resolveUserMessageForRun(AgentRun run) {
+        AgentMessage byRun = agentMessageMapper.findUserMessageByRunId(run.getId());
+        if (byRun != null) {
+            return byRun;
+        }
+        if (run.getSourceUserMessageId() != null) {
+            return agentMessageMapper.selectById(run.getSourceUserMessageId());
+        }
+        return null;
+    }
+
+    private AgentSession findSession(Long userId, Long sessionId) {
+        return agentSessionMapper.findByIdAndUserId(sessionId, userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.AGENT_SESSION_NOT_FOUND, "会话不存在"));
+    }
+
+    private void autoUpdateSessionTitle(AgentSession session, String messageContent, LocalDateTime now) {
+        if (!"新对话".equals(session.getTitle()) || messageContent.isBlank()) {
+            return;
+        }
+        String title = messageContent.length() > 20 ? messageContent.substring(0, 20) + "…" : messageContent;
+        agentSessionMapper.updateTitle(session.getId(), title, now);
+    }
+
+    private AgentRun findRun(Long runId, Long userId) {
+        return agentRunMapper.findByIdAndUserId(runId, userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.AGENT_RUN_NOT_FOUND, "Agent 运行不存在"));
+    }
+
+    private AgentRun findRun(Long runId) {
+        return agentRunMapper.findById(runId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.AGENT_RUN_NOT_FOUND, "Agent 运行不存在"));
+    }
+
+    private AgentToolCall findToolCall(Long toolCallId) {
+        return agentToolCallMapper.findById(toolCallId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.AGENT_TOOL_NOT_AVAILABLE, "工具调用不存在"));
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
+    }
+
+    private void notifyAgentService(Long runId, Runnable action) {
+        try {
+            action.run();
+        } catch (RuntimeException exception) {
+            if (isAgentServiceNotificationTimeout(exception)) {
+                LOGGER.warn("agent service notification timed out, runId={}, keep run active for async execution", runId, exception);
+                AgentRun run = findRun(runId);
+                appendEventInternal(
+                        runId,
+                        run.getUserId(),
+                        "run.dispatch_timeout",
+                        "Agent 服务启动通知超时，后台将继续等待运行结果",
+                        toJson(Map.of(
+                                "errorCode", "AGENT_SERVICE_NOTIFY_TIMEOUT",
+                                "message", messageOrDefault(exception.getMessage(), "Agent service notification timed out")
+                        )),
+                        LocalDateTime.now()
+                );
+                return;
+            }
+            LOGGER.warn("agent service notification failed, runId={}", runId, exception);
+            failRun(runId, new FailAgentRunRequest(
+                    "AGENT_SERVICE_NOTIFY_FAILED",
+                    "Agent 服务暂时不可用，请稍后重试"
+            ));
+        }
+    }
+
+    private boolean isAgentServiceNotificationTimeout(Throwable exception) {
+        Throwable current = exception;
+        while (current != null) {
+            if (current instanceof HttpTimeoutException || current instanceof SocketTimeoutException) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    private ModelConnectivityCheck checkModelConnectivity(Long requestedModelConfigId) {
+        InternalAgentModelConfigResponse config = agentModelConfigService.internalGet(requestedModelConfigId);
+        if (Boolean.FALSE.equals(config.enabled()) || Boolean.FALSE.equals(config.agentEnabled())) {
+            return new ModelConnectivityCheck(config, false, "Agent model config is disabled");
+        }
+        return new ModelConnectivityCheck(config, true, "Agent model config accepted");
+    }
+
+    private String messageOrDefault(String message, String fallback) {
+        return message == null || message.isBlank() ? fallback : message;
+    }
+
+    private LocalDateTime firstNonNull(LocalDateTime primary, LocalDateTime fallback) {
+        return primary == null ? fallback : primary;
+    }
+
+    private record ModelConnectivityCheck(InternalAgentModelConfigResponse config, boolean success, String message) {
+    }
+
+    private AgentRunEvent appendEventInternal(Long runId, Long userId, String eventType, String eventText,
+                                              String eventJson, LocalDateTime now) {
+        AgentRunEvent event = new AgentRunEvent();
+        event.setRunId(runId);
+        event.setUserId(userId);
+        event.setEventType(eventType);
+        event.setEventText(eventTextPreview(eventText));
+        event.setEventJson(eventJson);
+        event.setCreatedAt(now);
+        agentRunEventMapper.insertEvent(event);
+        publishEvent(AgentRunEventResponse.from(event));
+        return event;
+    }
+
+    private void publishEvent(AgentRunEventResponse event) {
+        CopyOnWriteArrayList<SseEmitter> emitters = eventStreams.get(event.runId());
+        if (emitters == null || emitters.isEmpty()) {
+            return;
+        }
+        for (SseEmitter emitter : emitters) {
+            sendEvent(event.runId(), emitter, event);
+        }
+    }
+
+    private boolean isTerminalRunEvent(AgentRunEventResponse event) {
+        return "run.completed".equals(event.eventType()) || "run.failed".equals(event.eventType());
+    }
+
+    private String eventTextPreview(String eventText) {
+        if (eventText == null || eventText.length() <= MAX_EVENT_TEXT_LENGTH) {
+            return eventText;
+        }
+        int contentLength = Math.max(0, MAX_EVENT_TEXT_LENGTH - EVENT_TEXT_TRUNCATED_SUFFIX.length());
+        return eventText.substring(0, contentLength) + EVENT_TEXT_TRUNCATED_SUFFIX;
+    }
+
+    private String errorMessagePreview(String errorMessage) {
+        if (errorMessage == null || errorMessage.length() <= MAX_ERROR_MESSAGE_LENGTH) {
+            return errorMessage;
+        }
+        int contentLength = Math.max(0, MAX_ERROR_MESSAGE_LENGTH - EVENT_TEXT_TRUNCATED_SUFFIX.length());
+        return errorMessage.substring(0, contentLength) + EVENT_TEXT_TRUNCATED_SUFFIX;
+    }
+
+    private Map<String, Object> toolFinishedEventJson(AgentToolCall call,
+                                                      String status,
+                                                      Object resultJson,
+                                                      String errorCode,
+                                                      String errorMessage) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        if (resultJson instanceof Map<?, ?> map) {
+            map.forEach((key, value) -> {
+                if (key instanceof String name) {
+                    payload.put(name, value);
+                }
+            });
+        } else if (resultJson != null) {
+            payload.put("result", resultJson);
+        }
+        payload.put("toolCode", call.getToolCode());
+        payload.put("toolCallId", call.getId());
+        if (call.getTaskId() != null) {
+            payload.put("taskId", call.getTaskId());
+        }
+        payload.put("status", status);
+        if (errorCode != null && !errorCode.isBlank()) {
+            payload.put("errorCode", errorCode);
+        }
+        if (errorMessage != null && !errorMessage.isBlank()) {
+            payload.put("errorMessage", errorMessage);
+        }
+        return payload;
+    }
+
+    private void sendEvent(Long runId, SseEmitter emitter, AgentRunEventResponse event) {
+        try {
+            emitter.send(SseEmitter.event()
+                    .id(String.valueOf(event.id()))
+                    .name(event.eventType())
+                    .data(event));
+        } catch (IOException | IllegalStateException exception) {
+            removeEmitter(runId, emitter);
+        }
+    }
+
+    private void removeEmitter(Long runId, SseEmitter emitter) {
+        CopyOnWriteArrayList<SseEmitter> emitters = eventStreams.get(runId);
+        if (emitters == null) {
+            return;
+        }
+        emitters.remove(emitter);
+        if (emitters.isEmpty()) {
+            eventStreams.remove(runId);
+        }
+    }
+
+    private void cleanupEventStreams(Long runId) {
+        CopyOnWriteArrayList<SseEmitter> emitters = eventStreams.remove(runId);
+        if (emitters == null) {
+            return;
+        }
+        for (SseEmitter emitter : emitters) {
+            try {
+                emitter.complete();
+            } catch (Exception ignored) {
+                // emitter already completed or errored
+            }
+        }
+    }
+
+    private String toJson(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof String string) {
+            return string;
+        }
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JsonProcessingException exception) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "JSON 序列化失败");
+        }
+    }
+
+    private String toJsonOrEmpty(Object value) {
+        String json = toJson(value);
+        return json == null ? "{}" : json;
+    }
+
+    private String toolEventJson(AgentToolCall call) {
+        try {
+            return objectMapper.writeValueAsString(new AgentToolCallResponse(
+                    call.getId(),
+                    call.getRunId(),
+                    call.getToolCode(),
+                    call.getTaskId(),
+                    call.getStatus(),
+                    call.getArgumentsJson(),
+                    call.getResultJson(),
+                    call.getErrorCode(),
+                    call.getErrorMessage(),
+                    call.getStartedAt(),
+                    call.getFinishedAt(),
+                    call.getCreatedAt()
+            ));
+        } catch (JsonProcessingException exception) {
+            return "{}";
+        }
+    }
+}
